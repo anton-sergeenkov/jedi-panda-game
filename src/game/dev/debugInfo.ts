@@ -1,0 +1,4 @@
+/** Значения для dev-панели: игра пишет, панель читает */
+export const debugInfo = {
+  playerState: "",
+}

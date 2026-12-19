@@ -1,0 +1,23 @@
+# зависимости
+/node_modules
+
+# сборка
+/dist
+*.tsbuildinfo
+
+# тесты
+/coverage
+/test-results
+/playwright-report
+/blob-report
+
+# окружение
+.env
+.env*.local
+
+# прочее
+.DS_Store
+*.log
+
+# Tiled: состояние окон и открытых файлов
+*.tiled-session

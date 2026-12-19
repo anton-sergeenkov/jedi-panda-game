@@ -1,0 +1,4 @@
+@docs/*
+# Экспорт из Aseprite и Tiled: формат задают инструменты
+public/assets
+package-lock.json
