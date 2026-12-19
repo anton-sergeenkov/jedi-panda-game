@@ -114,7 +114,7 @@ Node.js 26 (зафиксирован в `.nvmrc` и в поле `engines` в `pa
 
 ## 8. Сборка и публикация
 
-- **CI (GitHub Actions)**: lint → format:check → typecheck → юнит-тесты → e2e со сборкой → деплой. Ветка — `master`.
+- **CI (GitHub Actions)**: lint → format:check → typecheck → юнит-тесты → e2e со сборкой → деплой. Ветка — `main`.
 - **GitHub Pages** — основной хостинг для билдов и демо.
 - **itch.io** — zip с содержимым `dist/`, загрузка через CLI `butler`.
 - **Яндекс Игры** — подключение SDK (сохранения, реклама, лидерборды) и прохождение модерации.

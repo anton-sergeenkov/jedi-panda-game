@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -27,13 +27,13 @@ jobs:
       # Собирает dist/ и прогоняет smoke-тесты на собранной игре
       - run: npm run test:e2e
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
   deploy:
     name: Деплой на GitHub Pages
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     permissions:

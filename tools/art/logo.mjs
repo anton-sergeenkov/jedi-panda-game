@@ -1,7 +1,8 @@
 // Логотип: эмблема-мон (красный круг, катана, голова панды) и надпись JEDI PANDA.
-// Эмблема 32×32 — она же иконка сайта
-import { Img } from "./lib.mjs"
-import { GOLD, INK, LACQUER, RED, SKY, STEEL } from "./palette.mjs"
+// Иконка сайта — отдельная и проще эмблемы: скрещённые катана и световой меч
+import { PAL } from "./hero.mjs"
+import { Img, enlarge } from "./lib.mjs"
+import { BONE, GOLD, INK, LACQUER, RED, SKY, STEEL } from "./palette.mjs"
 
 const FUR = {
   black: "#2b2a33",
@@ -311,28 +312,61 @@ export function buildLogo() {
   logo.blit(blade, 0, 0)
 
   logo.blit(subtitle, textX + Math.round((textW - subtitle.w) / 2), 22)
-  return { logo, emblem }
+  return logo
 }
 
-/** Иконка для iOS 180×180: эмблема ×5 на тёмном небе */
+// ---------- иконка сайта ----------
+
+// Скрещённые мечи рукоятями вниз, на сетке 16×16, по пикселю: катана остриём влево вверх,
+// световой меч поверх неё — остриём вправо вверх. Во вкладке браузера иконка занимает 16 px
+// (на Retina — 32), поэтому только крупные формы. Без фона: крест в круге читается как знак
+// «запрещено» — так было с эмблемой
+const ICON_COLORS = {
+  o: INK, // контур катаны и рукояти меча
+  s: STEEL.light, // сталь на свету
+  t: STEEL.base, // сталь
+  d: STEEL.dark, // рёбра и эмиттер рукояти меча
+  g: GOLD.base, // цуба
+  G: GOLD.shade, // цуба в тени
+  h: LACQUER.light, // оплётка рукояти катаны, навершие
+  H: BONE.base, // ромбы оплётки
+  Z: PAL.Z, // световой клинок, сердцевина — как у героя
+  Y: PAL.Y, // световой клинок
+  // Ободок клинка вместо полупрозрачного свечения: в 16 px свечение размывает клинок
+  // в зелёное пятно. На светлой вкладке ободок работает как контур, на тёмной — как свечение
+  q: "#2f9a45",
+}
+const ICON = [
+  ".o...........qq.",
+  "oso.........qYYq",
+  "otso.......qYZYq",
+  ".otso.....qYZYq.",
+  "..otso...qYZYq..",
+  "...otso.qYZYq...",
+  "....otsqYZYq....",
+  ".....otYZYq.....",
+  ".....qYZYqgo....",
+  ".....oddqgo.....",
+  "....otsoGhHo....",
+  "...oddo.ooHho...",
+  "..otso....ohHo..",
+  ".oddo......oHho.",
+  "otso........ohho",
+  ".oo..........oo.",
+]
+
+/** Иконка сайта 16×16 */
+export function buildIcon() {
+  const icon = new Img(16, 16)
+  ICON.forEach((row, y) =>
+    [...row].forEach((c, x) => c !== "." && icon.set(x, y, ICON_COLORS[c])),
+  )
+  return icon
+}
+
+/** Иконка для iOS 180×180: иконка сайта ×10 на тёмном небе */
 export function buildTouchIcon() {
-  const emblem = buildEmblem()
   const icon = new Img(180, 180)
   icon.rect(0, 0, 180, 180, SKY[0])
-  for (let y = 0; y < 32; y++) {
-    for (let x = 0; x < 32; x++) {
-      if (!emblem.isSet(x, y)) continue
-      const s = (y * 32 + x) * 4
-      for (let j = 0; j < 5; j++) {
-        for (let i = 0; i < 5; i++)
-          emblem.px.copy(
-            icon.px,
-            ((10 + y * 5 + j) * 180 + 10 + x * 5 + i) * 4,
-            s,
-            s + 4,
-          )
-      }
-    }
-  }
-  return icon
+  return icon.blit(enlarge(buildIcon(), 10), 10, 10)
 }

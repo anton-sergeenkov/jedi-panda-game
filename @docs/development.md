@@ -29,9 +29,9 @@
 ## Структура
 
 ```
-crash-panda/
+jedi-panda-game/
 ├── @docs/                 # документация проекта
-├── public/                # favicon.png, apple-touch-icon.png
+├── public/                # иконки сайта: favicon.png, apple-touch-icon.png
 │   └── assets/            # ассеты игры: собирает npm run art, карту правят в Tiled
 │       ├── backgrounds/   # слои параллакса
 │       ├── maps/          # уровни (.tmj)
@@ -118,9 +118,9 @@ crash-panda/
 
 ## CI и деплой
 
-`.github/workflows/ci.yml` запускается на push в `master` и на pull request: lint → format:check → typecheck → юнит-тесты → e2e (вместе со сборкой). При push в `master` собранный `dist/` деплоится на GitHub Pages.
+`.github/workflows/ci.yml` запускается на push в `main` и на pull request: lint → format:check → typecheck → юнит-тесты → e2e (вместе со сборкой). При push в `main` собранный `dist/` деплоится на GitHub Pages.
 
-Перед первым деплоем: создать репозиторий на GitHub и в Settings → Pages выбрать Source: **GitHub Actions**.
+Репозиторий — `github.com/anton-sergeenkov/jedi-panda-game`. Перед первым деплоем в его Settings → Pages выбрать Source: **GitHub Actions**.
 
 ## Как добавить уровень
 

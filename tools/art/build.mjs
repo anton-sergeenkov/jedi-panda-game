@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 import { buildBackgrounds } from "./backgrounds.mjs"
 import { buildHero } from "./hero.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
-import { buildLogo, buildTouchIcon } from "./logo.mjs"
+import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
 import { buildTileset } from "./tileset.mjs"
 
@@ -59,9 +59,10 @@ for (const [name, img] of Object.entries(buildBackgrounds()))
   savePng(`assets/backgrounds/${name}.png`, img, 2)
 
 // Логотип для меню; иконки сайта лежат в корне public/, рядом с index.html
-const { logo, emblem } = buildLogo()
-savePng("assets/ui/logo.png", logo, 6)
-savePng("favicon.png", emblem, 10)
+savePng("assets/ui/logo.png", buildLogo(), 6)
+// Иконка нарисована на сетке 16 и увеличена ровно вдвое: на Retina вкладка покажет её
+// 1:1, а без Retina браузер ужмёт 32 → 16 без потерь
+savePng("favicon.png", enlarge(buildIcon(), 2), 10)
 savePng("apple-touch-icon.png", buildTouchIcon())
 
 if (args.includes("level"))

@@ -1,4 +1,4 @@
-# Jedi Panda (папка crash-panda)
+# Jedi Panda
 
 2D экшен-платформер в азиатском сеттинге, пиксель-арт: Phaser 4 + TypeScript + Vite, React для меню.
 
