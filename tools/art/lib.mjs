@@ -243,6 +243,196 @@ export class Img {
   }
 }
 
+/**
+ * Части кадра для генераторов персонажей (герой, враги). Каждая часть — свой слой Layer,
+ * вокруг неё рисуется свой контур 1 px: так шляпа отделяется от морды, а рукав — от кимоно.
+ * Координаты частей задаются для фигуры, сдвинутой в кадре width×height на ox.
+ * Цвета в слоях — буквы палитры генератора
+ */
+export function frameLayers(width, height, ox = 0) {
+  class Layer {
+    constructor({ edge = "o", soft = false } = {}) {
+      this.px = new Map()
+      this.clipped = false // часть не поместилась в кадр
+      this.edge = edge // цвет контура вокруг части
+      this.soft = soft // мягкий контур (свечение) ложится только на пустые пиксели
+    }
+
+    set(x, y, c) {
+      x = Math.round(x) + ox
+      y = Math.round(y)
+      if (x < 0 || y < 0 || x >= width || y >= height) {
+        this.clipped = true
+        return this
+      }
+      this.px.set(y * width + x, c)
+      return this
+    }
+
+    ascii(rows, x0, y0) {
+      rows.forEach((row, y) =>
+        [...row].forEach((c, x) => c !== "." && this.set(x0 + x, y0 + y, c)),
+      )
+      return this
+    }
+
+    disc(cx, cy, r, c) {
+      for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+        for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r + 0.01) this.set(x, y, c)
+        }
+      }
+      return this
+    }
+
+    /** Толстая ломаная, радиус меняется от r0 к r1 по длине — так рисуются расклёшенные хакама */
+    taper(points, r0, r1, c) {
+      const lengths = points
+        .slice(1)
+        .map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]))
+      const total = lengths.reduce((a, b) => a + b, 0)
+      let done = 0
+      for (let i = 0; i < points.length - 1; i++) {
+        const [x0, y0] = points[i]
+        const [x1, y1] = points[i + 1]
+        const steps = Math.ceil(lengths[i] * 3) + 1
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps
+          const k = (done + lengths[i] * t) / total
+          this.disc(
+            x0 + (x1 - x0) * t,
+            y0 + (y1 - y0) * t,
+            r0 + (r1 - r0) * k,
+            c,
+          )
+        }
+        done += lengths[i]
+      }
+      return this
+    }
+
+    line(points, r, c) {
+      return this.taper(points, r, r, c)
+    }
+
+    /** Линия толщиной 1 px */
+    pixelLine(x0, y0, x1, y1, c) {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)
+      for (let i = 0; i <= steps; i++)
+        this.set(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, c)
+      return this
+    }
+
+    /** Заливка многоугольника по центрам пикселей; color(x, y) — буква цвета для пикселя */
+    poly(points, color) {
+      const ys = points.map((p) => p[1])
+      for (
+        let y = Math.floor(Math.min(...ys));
+        y <= Math.ceil(Math.max(...ys));
+        y++
+      ) {
+        const cy = y + 0.5
+        const xs = []
+        for (let i = 0; i < points.length; i++) {
+          const [x0, py0] = points[i]
+          const [x1, py1] = points[(i + 1) % points.length]
+          if ((py0 <= cy && py1 > cy) || (py1 <= cy && py0 > cy))
+            xs.push(x0 + ((cy - py0) / (py1 - py0)) * (x1 - x0))
+        }
+        xs.sort((a, b) => a - b)
+        for (let i = 0; i + 1 < xs.length; i += 2) {
+          for (
+            let x = Math.ceil(xs[i] - 0.5);
+            x <= Math.floor(xs[i + 1] - 0.5);
+            x++
+          )
+            this.set(x, y, typeof color === "function" ? color(x, y) : color)
+        }
+      }
+      return this
+    }
+  }
+
+  /**
+   * Накладывает части по порядку; вокруг каждой части рисуется контур по 4 соседям —
+   * тёмный или мягкий (свечение) поверх фона. clipped — часть или её контур
+   * вышли за кадр и обрезаны
+   */
+  function composite(parts) {
+    const frame = new Map()
+    let clipped = parts.some((part) => part.clipped)
+    for (const part of parts) {
+      const outline = new Set()
+      for (const key of part.px.keys()) {
+        const x = key % width
+        const y = Math.floor(key / width)
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = x + dx
+          const ny = y + dy
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+            clipped = true
+            continue
+          }
+          if (!part.px.has(ny * width + nx)) outline.add(ny * width + nx)
+        }
+      }
+      for (const key of outline)
+        if (!part.soft || !frame.has(key)) frame.set(key, part.edge)
+      for (const [key, c] of part.px) frame.set(key, c)
+    }
+    return { frame, clipped }
+  }
+
+  return { Layer, composite }
+}
+
+/**
+ * JSON листа кадров в одну строку в формате экспорта Aseprite: json-array, имена кадров
+ * "0", "1", …, тег анимации — подряд идущие кадры с одинаковым tag. frames — [{ tag, ms }]
+ */
+export function asepriteJson(frames, width, height, image) {
+  const frameTags = []
+  frames.forEach((f, i) => {
+    const last = frameTags.at(-1)
+    if (last && last.name === f.tag) last.to = i
+    else
+      frameTags.push({
+        name: f.tag,
+        from: i,
+        to: i,
+        direction: "forward",
+        color: "#000000ff",
+      })
+  })
+  return {
+    frames: frames.map((f, i) => ({
+      filename: String(i),
+      frame: { x: i * width, y: 0, w: width, h: height },
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w: width, h: height },
+      sourceSize: { w: width, h: height },
+      duration: f.ms,
+    })),
+    meta: {
+      app: "https://www.aseprite.org/",
+      version: "1.3",
+      image,
+      format: "RGBA8888",
+      size: { w: width * frames.length, h: height },
+      scale: "1",
+      frameTags,
+      layers: [{ name: "Layer 1", opacity: 255, blendMode: "normal" }],
+      slices: [],
+    },
+  }
+}
+
 /** Увеличенная копия картинки на фоне — для просмотра результата */
 export function enlarge(img, scale, background) {
   const out = new Img(img.w * scale, img.h * scale)

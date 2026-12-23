@@ -17,10 +17,14 @@ export type GameEvents = {
   levelResumed: []
   /** Уровень закрыт, игрок в главном меню */
   levelStopped: []
+  /** Поражение: герой пропустил последнее попадание, игра замерла */
+  levelFailed: []
 
   // UI → игра: команды
   startLevel: []
   resumeLevel: []
+  /** Начать уровень заново после поражения */
+  restartLevel: []
   quitLevel: []
 }
 

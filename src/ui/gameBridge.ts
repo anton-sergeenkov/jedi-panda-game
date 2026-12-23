@@ -11,6 +11,10 @@ export function resumeLevel(): void {
   EventBus.emit("resumeLevel")
 }
 
+export function restartLevel(): void {
+  EventBus.emit("restartLevel")
+}
+
 export function quitToMenu(): void {
   EventBus.emit("quitLevel")
 }
@@ -25,6 +29,7 @@ export function listenToGame(): () => void {
     EventBus.on("levelPaused", show("paused")),
     EventBus.on("levelResumed", show("playing")),
     EventBus.on("levelStopped", show("menu")),
+    EventBus.on("levelFailed", show("gameOver")),
   ]
   return () => unsubscribe.forEach((off) => off())
 }

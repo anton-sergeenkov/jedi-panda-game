@@ -11,7 +11,7 @@
  "tilewidth": 16,
  "tileheight": 16,
  "nextlayerid": 5,
- "nextobjectid": 2,
+ "nextobjectid": 6,
  "layers": [
   {
    "id": 1,
@@ -138,6 +138,30 @@
      "point": true,
      "x": 56,
      "y": 274,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "bandit",
+     "point": true,
+     "x": 296,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "bandit",
+     "point": true,
+     "x": 1176,
+     "y": 304,
      "width": 0,
      "height": 0,
      "rotation": 0,

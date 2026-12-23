@@ -1,27 +1,41 @@
 import Phaser from "phaser"
-import { ASSETS, SCENES } from "../constants"
+import { ASSETS, REGISTRY, SCENES } from "../constants"
 import { debugInfo } from "../dev/debugInfo"
+import { Bandit } from "../entities/Bandit"
+import { Dagger } from "../entities/Dagger"
 import { Player } from "../entities/Player"
 import { EventBus } from "../EventBus"
 import { InputActions } from "../systems/InputActions"
 import { createLevelMap, MAP } from "../systems/levelMap"
 import { DUSK_LAYERS, Parallax } from "../systems/Parallax"
-import { playerTuning } from "../tuning"
+import { banditTuning, playerTuning } from "../tuning"
 
 /** Насколько ниже карты должен упасть герой, чтобы вернуться на старт */
 const FALL_LIMIT = 64
 
+/** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
+const FAIL_DELAY_MS = 900
+
 export class Level extends Phaser.Scene {
   private player!: Player
   private actions!: InputActions
+  private bandits: Bandit[] = []
   private spawn = { x: 0, y: 0 }
+  /** Герой побеждён: противники больше не нападают, пауза не ставится */
+  private failed = false
+  /** Уровень перезапускается: интерфейс не должен показывать главное меню */
+  private restarting = false
 
   constructor() {
     super(SCENES.level)
   }
 
   create(): void {
-    // Порядок создания = порядок отрисовки: фон, декор сзади, земля, герой, декор спереди
+    this.failed = false
+    this.restarting = false
+
+    // Порядок создания = порядок отрисовки: фон, декор сзади, земля, разбойники, герой, декор спереди.
+    // Кинжалы создаются при первых бросках, поэтому летят поверх всего
     const parallax = new Parallax(this, DUSK_LAYERS)
 
     const { map, ground, addFrontDecor } = createLevelMap(this, ASSETS.level01)
@@ -38,10 +52,61 @@ export class Level extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels)
     this.physics.world.setBoundsCollision(true, true, false, false)
 
+    // Кинжалы — из пула: не создаются заново на каждый бросок
+    const daggers = this.physics.add.group({
+      classType: Dagger,
+      maxSize: 24,
+      allowGravity: false,
+      runChildUpdate: true,
+    })
+    const throwDagger = (x: number, y: number, direction: number) => {
+      const dagger = daggers.get(x, y) as Dagger | null
+      dagger?.fire(
+        x,
+        y,
+        direction,
+        banditTuning.daggerSpeed,
+        banditTuning.daggerRange,
+      )
+    }
+
+    // Разбойники — точки класса bandit в слое объектов: точка — там, где стоят ноги
+    this.bandits = (
+      map.filterObjects(MAP.objectLayer, (o) => o.type === MAP.bandit) ?? []
+    ).flatMap((o) =>
+      o.x === undefined || o.y === undefined
+        ? []
+        : [new Bandit(this, o.x, o.y, throwDagger)],
+    )
+    for (const bandit of this.bandits) bandit.faceTowards(this.spawn.x)
+
     this.actions = new InputActions(this)
     this.player = new Player(this, this.spawn.x, this.spawn.y, this.actions)
-    this.physics.add.collider(this.player, ground)
     addFrontDecor()
+
+    this.physics.add.collider(this.player, ground)
+    this.physics.add.collider(this.bandits, ground)
+    // Кинжал втыкается в землю и стены; сквозь мостки пролетает: они твёрдые только сверху
+    this.physics.add.collider(daggers, ground, (dagger) =>
+      (dagger as Dagger).stop(),
+    )
+    this.physics.add.overlap(this.player, daggers, (_player, dagger) => {
+      const d = dagger as Dagger
+      // Удар приходит с той стороны, откуда летел кинжал. Во время неуязвимости
+      // кинжал пролетает сквозь героя
+      const fromX = this.player.x - Math.sign(d.body.velocity.x)
+      if (this.hitPlayer(fromX)) d.stop()
+    })
+    // Разбойник твёрдый: сквозь него не пройти, только перепрыгнуть. Касание не ранит,
+    // а с головы герой соскальзывает
+    this.physics.add.collider(this.player, this.bandits, (_player, bandit) => {
+      if (this.player.body.touching.down) {
+        this.player.slideOff((bandit as Bandit).x)
+      }
+    })
+
+    this.registry.set(REGISTRY.maxHealth, this.player.health.max)
+    this.registry.set(REGISTRY.health, this.player.health.current)
 
     const camera = this.cameras.main
     camera.setBounds(0, 0, map.widthInPixels, map.heightInPixels)
@@ -69,7 +134,7 @@ export class Level extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, this.pause, this)
       this.actions.destroy()
       this.scene.stop(SCENES.hud)
-      EventBus.emit("levelStopped")
+      if (!this.restarting) EventBus.emit("levelStopped")
     })
 
     EventBus.emit("levelStarted")
@@ -85,15 +150,50 @@ export class Level extends Phaser.Scene {
     this.physics.world.gravity.y = playerTuning.gravity
     this.player.update(time, delta)
 
-    if (this.player.y > this.physics.world.bounds.height + FALL_LIMIT) {
+    const target = this.failed
+      ? null
+      : { x: this.player.x, groundY: this.player.groundY }
+    for (const bandit of this.bandits) bandit.update(time, delta, target)
+
+    if (
+      !this.failed &&
+      this.player.y > this.physics.world.bounds.height + FALL_LIMIT
+    ) {
       this.player.respawn(this.spawn.x, this.spawn.y)
     }
 
     debugInfo.playerState = this.player.currentState
+    debugInfo.health = this.player.health.current
+  }
+
+  /** Начать уровень заново (после поражения). Интерфейс узнает об этом по levelStarted */
+  restart(): void {
+    if (this.restarting) return
+    this.restarting = true
+    this.scene.restart()
+  }
+
+  /** Попадание кинжалом по герою. Возвращает true, если засчитано */
+  private hitPlayer(fromX: number): boolean {
+    if (this.failed || !this.player.hurt(fromX)) return false
+    this.registry.set(REGISTRY.health, this.player.health.current)
+    if (this.player.dead) this.fail()
+    return true
+  }
+
+  /** Здоровье кончилось: героя отбрасывает, затем игра замирает и интерфейс показывает поражение */
+  private fail(): void {
+    this.failed = true
+    this.cameras.main.shake(200, 0.004)
+    this.time.delayedCall(FAIL_DELAY_MS, () => {
+      this.physics.pause()
+      EventBus.emit("levelFailed")
+    })
   }
 
   /** Пауза по Esc или при сворачивании вкладки. Меню паузы показывает React */
   private pause(): void {
+    if (this.failed) return
     if (this.scene.isActive()) this.scene.pause()
   }
 }

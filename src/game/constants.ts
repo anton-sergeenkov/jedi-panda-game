@@ -19,10 +19,22 @@ export const SCENES = {
 /** Ключи загруженных ассетов */
 export const ASSETS = {
   hero: "hero",
+  bandit: "bandit",
+  dagger: "dagger",
+  health: "health",
   tileset: "tileset-temple",
   level01: "level-01",
   bgSky: "bg-sky",
   bgMountains: "bg-mountains",
   bgHills: "bg-hills",
   bgBamboo: "bg-bamboo",
+} as const
+
+/** Значки здоровья в HUD (tools/art/hud.mjs): кадры полного и пустого сердца */
+export const HEART = { width: 11, height: 10, full: 0, empty: 1 } as const
+
+/** Ключи в registry игры: Level пишет, Hud читает и перерисовывается по changedata */
+export const REGISTRY = {
+  health: "hero-health",
+  maxHealth: "hero-max-health",
 } as const

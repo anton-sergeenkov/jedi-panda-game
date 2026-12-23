@@ -1,6 +1,7 @@
 import { useGameStore } from "../store/gameStore"
 import styles from "./App.module.css"
 import { PhaserGame } from "./PhaserGame"
+import { GameOverMenu } from "./screens/GameOverMenu"
 import { MainMenu } from "./screens/MainMenu"
 import { PauseMenu } from "./screens/PauseMenu"
 
@@ -14,6 +15,7 @@ export function App() {
         <MainMenu ready={screen === "menu"} />
       )}
       {screen === "paused" && <PauseMenu />}
+      {screen === "gameOver" && <GameOverMenu />}
     </div>
   )
 }

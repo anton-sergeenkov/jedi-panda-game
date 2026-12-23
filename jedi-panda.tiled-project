@@ -4,5 +4,15 @@
   "extensionsPath": "tiled-extensions",
   "folders": ["public/assets"],
   "properties": [],
-  "propertyTypes": []
+  "propertyTypes": [
+    {
+      "color": "#ffd94a26",
+      "drawFill": true,
+      "id": 1,
+      "members": [],
+      "name": "bandit",
+      "type": "class",
+      "useAs": ["object"]
+    }
+  ]
 }

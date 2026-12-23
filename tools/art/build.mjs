@@ -1,12 +1,14 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, тайлсет, фоны, логотип и иконки сайта
+//   npm run art                      — герой, разбойник, тайлсет, фоны, HUD, логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
 //   npm run art -- --preview <папка> — ещё и увеличенные превью для проверки
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildBackgrounds } from "./backgrounds.mjs"
+import { buildBandit, buildDagger } from "./bandit.mjs"
 import { buildHero } from "./hero.mjs"
+import { buildHealthIcons } from "./hud.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
 import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
@@ -38,6 +40,14 @@ const hero = buildHero()
 savePng("assets/sprites/hero.png", hero.img, 8)
 writeText("assets/sprites/hero.json", JSON.stringify(hero.json, null, 1) + "\n")
 
+const bandit = buildBandit()
+savePng("assets/sprites/bandit.png", bandit.img, 8)
+writeText(
+  "assets/sprites/bandit.json",
+  JSON.stringify(bandit.json, null, 1) + "\n",
+)
+savePng("assets/sprites/dagger.png", buildDagger(), 8)
+
 savePng("assets/tilesets/temple.png", buildTileset(), 5)
 writeText(
   "assets/tilesets/temple.tsj",
@@ -57,6 +67,8 @@ rmSync(join(publicDir, "assets/tilesets/placeholder.png"), { force: true })
 
 for (const [name, img] of Object.entries(buildBackgrounds()))
   savePng(`assets/backgrounds/${name}.png`, img, 2)
+
+savePng("assets/ui/health.png", buildHealthIcons(), 8)
 
 // Логотип для меню; иконки сайта лежат в корне public/, рядом с index.html
 savePng("assets/ui/logo.png", buildLogo(), 6)

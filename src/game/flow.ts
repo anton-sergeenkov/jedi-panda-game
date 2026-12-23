@@ -1,6 +1,7 @@
 import type Phaser from "phaser"
 import { SCENES } from "./constants"
 import { EventBus } from "./EventBus"
+import { Level } from "./scenes/Level"
 
 /**
  * Выполняет команды интерфейса. Команда, которая сейчас неприменима
@@ -15,6 +16,10 @@ export function bindGameFlow(game: Phaser.Game): () => void {
       game.scene.start(SCENES.level)
     }),
     EventBus.on("resumeLevel", () => game.scene.resume(SCENES.level)),
+    EventBus.on("restartLevel", () => {
+      const level = game.scene.getScene(SCENES.level)
+      if (level instanceof Level) level.restart()
+    }),
     EventBus.on("quitLevel", () => {
       game.scene.stop(SCENES.level)
       game.scene.start(SCENES.title)

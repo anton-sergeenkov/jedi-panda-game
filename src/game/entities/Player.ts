@@ -1,13 +1,14 @@
 import Phaser from "phaser"
 import { ASSETS } from "../constants"
+import { Health } from "../logic/Health"
 import { JumpAssist } from "../logic/JumpAssist"
-import { approach } from "../logic/movement"
+import { approach, slideDirection } from "../logic/movement"
 import { StateMachine } from "../logic/StateMachine"
 import type { InputActions } from "../systems/InputActions"
-import { playerTuning as tuning } from "../tuning"
+import { healthTuning, playerTuning as tuning } from "../tuning"
 
 /** Совпадают с тегами анимаций в hero.aseprite */
-export type PlayerState = "idle" | "run" | "jump" | "fall"
+export type PlayerState = "idle" | "run" | "jump" | "fall" | "hurt"
 
 /**
  * Хитбокс уже спрайта 64×48 и стоит по центру кадра: поля шляпы и меч не цепляются
@@ -15,12 +16,24 @@ export type PlayerState = "idle" | "run" | "jump" | "fall"
  */
 const BODY = { width: 14, height: 38, offsetX: 25, offsetY: 10 }
 
+/** Вспышка при попадании: весь силуэт белый */
+const HIT_FLASH_MS = 90
+/** Период мигания во время неуязвимости */
+const BLINK_MS = 70
+
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body
+
+  readonly health = new Health(healthTuning.maxHealth)
 
   private readonly actions: InputActions
   private readonly jumpAssist = new JumpAssist()
   private readonly fsm: StateMachine<PlayerState>
+  /** Высота поверхности, на которой стоит герой; в прыжке — той, с которой он оторвался */
+  private ground: number
+  /** Сколько мс ещё не слушается управления после попадания */
+  private stunLeft = 0
+  private flashLeft = 0
 
   constructor(
     scene: Phaser.Scene,
@@ -30,6 +43,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   ) {
     super(scene, x, y, ASSETS.hero)
     this.actions = actions
+    // До первого приземления — точка появления
+    this.ground = y
     scene.add.existing(this)
     scene.physics.add.existing(this)
     this.body
@@ -81,6 +96,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             if (grounded()) return landed()
           },
         },
+        // Отброшен попаданием. Побеждённый герой так и остаётся в этой позе
+        hurt: {
+          enter: () => this.play("hurt"),
+          update: () => {
+            if (this.stunLeft > 0 || this.dead) return
+            if (!grounded()) return airborne()
+            return landed()
+          },
+        },
       },
       "idle",
     )
@@ -90,30 +114,51 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.fsm.state
   }
 
+  get dead(): boolean {
+    return this.health.dead
+  }
+
+  /** По ней противники решают, на одном ли уровне с ними герой */
+  get groundY(): number {
+    return this.ground
+  }
+
   update(_time: number, delta: number): void {
     const body = this.body
     const grounded = body.blocked.down
-    const direction = this.actions.axisX()
+    if (grounded) this.ground = body.bottom
+    this.health.update(delta)
+    this.stunLeft = Math.max(0, this.stunLeft - delta)
+    // Отброшенный или побеждённый герой не слушается управления
+    const controllable = this.stunLeft === 0 && !this.dead
+    const direction = controllable ? this.actions.axisX() : 0
 
-    // Бег: разгон и торможение с ускорением, в воздухе управление слабее
-    const acceleration = grounded
-      ? tuning.groundAcceleration
-      : tuning.airAcceleration
-    body.setVelocityX(
-      approach(
-        body.velocity.x,
-        direction * tuning.runSpeed,
-        (acceleration * delta) / 1000,
-      ),
-    )
+    // Бег: разгон и торможение с ускорением, в воздухе управление слабее.
+    // Пока герой отброшен, скорость отброса не гасится
+    if (this.stunLeft === 0) {
+      const acceleration = grounded
+        ? tuning.groundAcceleration
+        : tuning.airAcceleration
+      body.setVelocityX(
+        approach(
+          body.velocity.x,
+          direction * tuning.runSpeed,
+          (acceleration * delta) / 1000,
+        ),
+      )
+    }
     if (direction !== 0) this.setFlipX(direction < 0)
 
     // Прыжок с coyote time и буфером; отпустил кнопку раньше — прыжок ниже
-    const jumpPressed = this.actions.justPressed("jump")
+    const jumpPressed = controllable && this.actions.justPressed("jump")
     if (this.jumpAssist.update(delta, grounded, jumpPressed, tuning)) {
       body.setVelocityY(-tuning.jumpVelocity)
     }
-    if (this.actions.justReleased("jump") && body.velocity.y < 0) {
+    if (
+      controllable &&
+      this.actions.justReleased("jump") &&
+      body.velocity.y < 0
+    ) {
       body.setVelocityY(body.velocity.y * tuning.jumpCutMultiplier)
     }
 
@@ -125,12 +170,68 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     )
     body.setMaxVelocityY(tuning.maxFallSpeed)
 
+    this.updateHitEffects(delta)
     this.fsm.update(delta / 1000)
+  }
+
+  /**
+   * Попадание (сейчас ранят только кинжалы); fromX — откуда пришёл удар, туда герой и
+   * смотрит, а отбрасывает его в другую сторону. Возвращает true, если попадание засчитано:
+   * во время неуязвимости оно не считается
+   */
+  hurt(fromX: number): boolean {
+    if (!this.health.hit(healthTuning.invulnerableMs)) return false
+    const away = fromX > this.x ? -1 : 1
+    this.setFlipX(away > 0)
+    this.body.setVelocity(
+      away * healthTuning.knockbackX,
+      -healthTuning.knockbackY,
+    )
+    this.stunLeft = healthTuning.stunMs
+    this.flashLeft = HIT_FLASH_MS
+    this.fsm.transition("hurt")
+    return true
+  }
+
+  /**
+   * Герой попал на голову врага: она не опора, он с неё соскальзывает. Вызывать в каждом
+   * шаге физики, пока герой касается головы; enemyX — центр врага
+   */
+  slideOff(enemyX: number): void {
+    const { center, velocity, blocked } = this.body
+    const direction = slideDirection({
+      offset: center.x - enemyX,
+      velocityX: velocity.x,
+      blockedLeft: blocked.left,
+      blockedRight: blocked.right,
+    })
+    // Летел быстрее — скорость не гасим
+    const speed = Math.max(Math.abs(velocity.x), tuning.slideOffSpeed)
+    this.body.setVelocityX(direction * speed)
+    // Phaser счёл голову опорой. Снимаем отметку, иначе герой встанет в стойку
+    // и сможет оттолкнуться
+    blocked.down = false
   }
 
   /** Вернуть на точку появления (после падения в пропасть) */
   respawn(x: number, y: number): void {
     this.body.reset(x, y)
+    this.ground = y
+    this.stunLeft = 0
     this.fsm.transition("fall")
+  }
+
+  /** Белая вспышка в момент попадания, потом мигание, пока герой неуязвим */
+  private updateHitEffects(delta: number): void {
+    this.flashLeft = Math.max(0, this.flashLeft - delta)
+    if (this.flashLeft > 0) {
+      this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
+    } else {
+      this.clearTint()
+    }
+    const blinking =
+      this.health.invulnerableMs > 0 &&
+      Math.floor(this.health.invulnerableMs / BLINK_MS) % 2 === 1
+    this.setAlpha(blinking ? 0.3 : 1)
   }
 }

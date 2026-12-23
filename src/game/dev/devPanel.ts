@@ -1,14 +1,16 @@
 import type Phaser from "phaser"
-import { Pane } from "tweakpane"
-import { playerTuning } from "../tuning"
+import { Pane, type FolderApi } from "tweakpane"
+import { banditTuning, healthTuning, playerTuning } from "../tuning"
 import { debugInfo } from "./debugInfo"
 
 /**
- * Dev-панель: FPS, состояние героя и параметры управления на лету.
+ * Dev-панель: FPS, состояние и здоровье героя, параметры героя и противников на лету.
+ * maxHealth в панели нет: оно применяется только при старте уровня.
  * Показать или скрыть — клавиша ` (Ё). Возвращает функцию удаления панели.
  */
 export function createDevPanel(game: Phaser.Game): () => void {
-  const pane = new Pane({ title: "Dev · ` — скрыть" })
+  // Свёрнута, пока не нужна: развернуть — щелчок по заголовку
+  const pane = new Pane({ title: "Dev · ` — скрыть", expanded: false })
 
   const stats = {
     get fps() {
@@ -17,12 +19,16 @@ export function createDevPanel(game: Phaser.Game): () => void {
     get state() {
       return debugInfo.playerState
     },
+    get health() {
+      return debugInfo.health
+    },
   }
   pane.addBinding(stats, "fps", { readonly: true })
   pane.addBinding(stats, "state", { readonly: true, label: "hero" })
+  pane.addBinding(stats, "health", { readonly: true, label: "здоровье" })
 
   const hero = pane.addFolder({ title: "playerTuning" })
-  hero.addBinding(playerTuning, "runSpeed", { min: 50, max: 400, step: 5 })
+  hero.addBinding(playerTuning, "runSpeed", { min: 50, max: 800, step: 5 })
   hero.addBinding(playerTuning, "groundAcceleration", {
     min: 200,
     max: 5000,
@@ -52,9 +58,44 @@ export function createDevPanel(game: Phaser.Game): () => void {
   })
   hero.addBinding(playerTuning, "coyoteTimeMs", { min: 0, max: 250, step: 5 })
   hero.addBinding(playerTuning, "jumpBufferMs", { min: 0, max: 250, step: 5 })
-  hero.addButton({ title: "Копировать значения" }).on("click", () => {
-    void navigator.clipboard.writeText(JSON.stringify(playerTuning, null, 2))
+  hero.addBinding(playerTuning, "slideOffSpeed", { min: 60, max: 400, step: 5 })
+  addCopyButton(hero, playerTuning)
+
+  const health = pane.addFolder({ title: "healthTuning", expanded: false })
+  health.addBinding(healthTuning, "invulnerableMs", {
+    min: 0,
+    max: 3000,
+    step: 50,
   })
+  health.addBinding(healthTuning, "knockbackX", { min: 0, max: 400, step: 5 })
+  health.addBinding(healthTuning, "knockbackY", { min: 0, max: 500, step: 5 })
+  health.addBinding(healthTuning, "stunMs", { min: 0, max: 1000, step: 10 })
+  addCopyButton(health, healthTuning)
+
+  const bandit = pane.addFolder({ title: "banditTuning", expanded: false })
+  bandit.addBinding(banditTuning, "sightRangeX", { min: 0, max: 640, step: 8 })
+  bandit.addBinding(banditTuning, "sightRangeY", { min: 0, max: 64, step: 1 })
+  for (const key of [
+    "firstThrowDelayMs",
+    "cooldownMinMs",
+    "cooldownMaxMs",
+    "windUpMs",
+  ] as const) {
+    bandit.addBinding(banditTuning, key, { min: 0, max: 5000, step: 50 })
+  }
+  bandit.addBinding(banditTuning, "daggerSpeed", { min: 50, max: 600, step: 5 })
+  bandit.addBinding(banditTuning, "daggerRange", {
+    min: 32,
+    max: 800,
+    step: 8,
+  })
+  addCopyButton(bandit, banditTuning)
+
+  function addCopyButton(folder: FolderApi, values: object): void {
+    folder.addButton({ title: "Копировать значения" }).on("click", () => {
+      void navigator.clipboard.writeText(JSON.stringify(values, null, 2))
+    })
+  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.code === "Backquote") pane.hidden = !pane.hidden

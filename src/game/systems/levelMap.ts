@@ -9,6 +9,8 @@ export const MAP = {
   decorFrontLayer: "decor-front",
   objectLayer: "objects",
   spawn: "spawn",
+  /** Класс точки-разбойника: точка — там, где стоят его ноги */
+  bandit: "bandit",
   /** Свойство тайла: твёрдый только сверху, снизу сквозь него можно запрыгнуть */
   oneWay: "oneWay",
 } as const

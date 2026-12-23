@@ -1,5 +1,5 @@
 import Phaser from "phaser"
-import { ASSETS, SCENES } from "../constants"
+import { ASSETS, HEART, SCENES } from "../constants"
 import { EventBus } from "../EventBus"
 
 const BAR = { width: 200, height: 6, color: 0xa3302a, border: 0xe8e4dc }
@@ -28,6 +28,16 @@ export class Preload extends Phaser.Scene {
     // Пути относительные (base: "./" в vite.config.ts): работают на любом хостинге
     this.load.setPath("assets")
     this.load.aseprite(ASSETS.hero, "sprites/hero.png", "sprites/hero.json")
+    this.load.aseprite(
+      ASSETS.bandit,
+      "sprites/bandit.png",
+      "sprites/bandit.json",
+    )
+    this.load.image(ASSETS.dagger, "sprites/dagger.png")
+    this.load.spritesheet(ASSETS.health, "ui/health.png", {
+      frameWidth: HEART.width,
+      frameHeight: HEART.height,
+    })
     this.load.image(ASSETS.tileset, "tilesets/temple.png")
     this.load.tilemapTiledJSON(ASSETS.level01, "maps/level-01.tmj")
     this.load.image(ASSETS.bgSky, "backgrounds/sky.png")
