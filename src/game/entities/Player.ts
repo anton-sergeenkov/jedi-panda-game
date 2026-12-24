@@ -98,7 +98,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           },
         },
         jump: {
-          enter: () => this.play("jump"),
+          // Первый кадр поднимает меч перед лицом и нужен только в прыжке с места:
+          // на бегу меч уже за спиной
+          enter: (from) =>
+            this.play({ key: "jump", startFrame: from === "run" ? 1 : 0 }),
           update: () => {
             if (grounded()) return landed()
             if (this.body.velocity.y >= 0) return "fall"

@@ -460,7 +460,7 @@
     "w": 80,
     "h": 48
    },
-   "duration": 80
+   "duration": 50
   },
   {
    "filename": "21",
@@ -482,7 +482,7 @@
     "w": 80,
     "h": 48
    },
-   "duration": 100
+   "duration": 50
   },
   {
    "filename": "22",
@@ -504,7 +504,7 @@
     "w": 80,
     "h": 48
    },
-   "duration": 90
+   "duration": 100
   },
   {
    "filename": "23",
@@ -526,7 +526,7 @@
     "w": 80,
     "h": 48
    },
-   "duration": 100
+   "duration": 90
   },
   {
    "filename": "24",
@@ -548,12 +548,34 @@
     "w": 80,
     "h": 48
    },
-   "duration": 90
+   "duration": 100
   },
   {
    "filename": "25",
    "frame": {
     "x": 2000,
+    "y": 0,
+    "w": 80,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 48
+   },
+   "duration": 90
+  },
+  {
+   "filename": "26",
+   "frame": {
+    "x": 2080,
     "y": 0,
     "w": 80,
     "h": 48
@@ -579,7 +601,7 @@
   "image": "hero.png",
   "format": "RGBA8888",
   "size": {
-   "w": 2080,
+   "w": 2160,
    "h": 48
   },
   "scale": "1",
@@ -601,21 +623,21 @@
    {
     "name": "jump",
     "from": 20,
-    "to": 21,
+    "to": 22,
     "direction": "forward",
     "color": "#000000ff"
    },
    {
     "name": "fall",
-    "from": 22,
-    "to": 23,
+    "from": 23,
+    "to": 24,
     "direction": "forward",
     "color": "#000000ff"
    },
    {
     "name": "hurt",
-    "from": 24,
-    "to": 25,
+    "from": 25,
+    "to": 26,
     "direction": "forward",
     "color": "#000000ff"
    }
