@@ -13,7 +13,7 @@ export function App() {
 
   // Шрифт заголовков нужен только на паузе и при поражении. Без загрузки заранее
   // заголовок первой паузы появился бы с опозданием
-  useEffect(() => void document.fonts.load('1em "Panda Title"'), [])
+  useEffect(() => void document.fonts.load('1em "Panda Heading"'), [])
 
   return (
     <div

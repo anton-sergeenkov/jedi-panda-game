@@ -39,7 +39,7 @@
   margin: 0 0 calc(5 * var(--px));
   color: #f3ede0;
   font:
-    calc(22 * var(--px)) / 1 "Panda Title",
+    calc(17 * var(--px)) / 1 "Panda Heading",
     ui-monospace,
     monospace;
 }

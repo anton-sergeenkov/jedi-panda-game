@@ -6,8 +6,8 @@
 }
 
 @font-face {
-  font-family: "Panda Title";
-  src: url("/assets/ui/font-title.ttf") format("truetype");
+  font-family: "Panda Heading";
+  src: url("/assets/ui/font-heading.ttf") format("truetype");
   font-display: block;
 }
 

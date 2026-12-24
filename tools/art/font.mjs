@@ -1,6 +1,6 @@
 // Пиксельный шрифт игры: кириллица, латиница, цифры, знаки и стрелки. Рисунок один — таблицы ниже.
-// Из них собираются два начертания: text — обычное (прописная 7 px) и title — вдвое крупнее, с
-// гладкими диагоналями, для заголовков. Каждое — атлас для BitmapText в Phaser и TTF для меню React
+// Из них собираются три размера: text — обычный (прописная 7 px), heading — заголовки окон (11 px)
+// и title — название уровня (14 px). Для Phaser — атлас под BitmapText, для меню React — TTF
 import { Img } from "./lib.mjs"
 import { INK } from "./palette.mjs"
 import { encodeTtf } from "./ttf.mjs"
@@ -185,16 +185,63 @@ function readGlyphs() {
   return glyphs
 }
 
-/** Увеличивает вдвое и заполняет косые ступеньки: диагонали гладкие, прямые углы остаются прямыми */
-function doubled(grid) {
+/**
+ * Растягивает букву: столбец x становится шириной cols[x] пикселей, ряд y — высотой rows[y], 1 или 2.
+ * Косые ступеньки заполняет: диагонали гладкие, прямые углы остаются прямыми
+ */
+function stretched(grid, cols, rows) {
   const at = (x, y) => grid[y]?.[x] ?? false
-  const quarter = (x, y, dx, dy) =>
-    at(x, y) || (at(x + dx, y) && at(x, y + dy) && !at(x + dx, y + dy))
+  // стороны клетки, к которым примыкает каждый её пиксель: из двух — по одной, единственный — к обеим
+  const sides = (size) => (size === 2 ? [[-1], [1]] : [[-1, 1]])
+  const step = (x, y, dx, dy) =>
+    at(x + dx, y) && at(x, y + dy) && !at(x + dx, y + dy)
   return grid.flatMap((row, y) =>
-    [-1, 1].map((dy) =>
-      row.flatMap((_, x) => [-1, 1].map((dx) => quarter(x, y, dx, dy))),
+    sides(rows[y]).map((dys) =>
+      row.flatMap((on, x) =>
+        sides(cols[x]).map(
+          (dxs) => on || dys.some((dy) => dxs.some((dx) => step(x, y, dx, dy))),
+        ),
+      ),
     ),
   )
+}
+
+const doubled = (grid) =>
+  stretched(
+    grid,
+    grid[0].map(() => 2),
+    grid.map(() => 2),
+  )
+
+/** Ряды начертания heading: над прописной, прописная, над строчной, строчная, хвост */
+const HEADING = { accent: 3, cap: 11, ascender: 3, low: 8, tail: 3 }
+
+/**
+ * Какие ряды или столбцы сделать в 2 пикселя, чтобы вместе вышло total. Первыми — самые
+ * закрашенные: это штрихи. Среди равных — средний, крайние, остальные: так буква симметрична
+ */
+function sizes(lines, total) {
+  const last = lines.length - 1
+  const ink = lines.map((line) => line.filter(Boolean).length)
+  const inner = (i) => Math.min(Math.abs(i - last / 2), i, last - i)
+  const bold = [...lines.keys()]
+    .sort((a, b) => ink[b] - ink[a] || inner(a) - inner(b))
+    .slice(0, total - lines.length)
+  return lines.map((_, i) => (bold.includes(i) ? 2 : 1))
+}
+
+/** Крупнее text в полтора раза, но штрихи — в 2 пикселя, как у title */
+function heading(grid, char) {
+  const isLow = char !== char.toUpperCase()
+  const top = isLow ? TOP.low : TOP.cap
+  const body = grid.slice(top, BASELINE)
+  const columns = grid[0].map((_, x) => body.map((row) => row[x]))
+  return stretched(grid, sizes(columns, Math.round(columns.length * 1.6)), [
+    ...sizes(grid.slice(0, TOP.cap), HEADING.accent),
+    ...sizes(grid.slice(TOP.cap, top), isLow ? HEADING.ascender : 0),
+    ...sizes(body, isLow ? HEADING.low : HEADING.cap),
+    ...sizes(grid.slice(BASELINE), HEADING.tail),
+  ])
 }
 
 /** Атлас для Phaser: буквы белые, чтобы красить их через tint, вокруг тёмный контур */
@@ -227,23 +274,27 @@ ${chars.join("\n")}
   return { img, xml }
 }
 
-/** Оба начертания: { text, title }, в каждом img, xml и ttf */
+/** Начертания шрифта: img и xml — для Phaser, ttf — для меню. Собирается только то, что нужно */
 export function buildFonts() {
-  const small = readGlyphs()
-  const large = new Map([...small].map(([char, grid]) => [char, doubled(grid)]))
-  const face = (name, glyphs, scale) => {
-    const metrics = {
-      size: CELL * scale,
-      baseline: BASELINE * scale,
-      gap: GAP * scale,
-    }
-    return {
-      ...bitmapFont(name, glyphs, metrics),
-      ttf: encodeTtf(name, glyphs, metrics),
-    }
+  const text = readGlyphs()
+  const resize = (change) =>
+    new Map([...text].map(([char, grid]) => [char, change(grid, char)]))
+  const textSize = { size: CELL, baseline: BASELINE, gap: GAP }
+  const titleSize = { size: CELL * 2, baseline: BASELINE * 2, gap: GAP * 2 }
+  const headingTop = HEADING.accent + HEADING.cap
+  const headingSize = {
+    size: headingTop + HEADING.tail,
+    baseline: headingTop,
+    gap: GAP * 2,
   }
   return {
-    text: face("panda-text", small, 1),
-    title: face("panda-title", large, 2),
+    text: {
+      ...bitmapFont("panda-text", text, textSize),
+      ttf: encodeTtf("panda-text", text, textSize),
+    },
+    title: bitmapFont("panda-title", resize(doubled), titleSize),
+    heading: {
+      ttf: encodeTtf("panda-heading", resize(heading), headingSize),
+    },
   }
 }

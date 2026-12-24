@@ -75,9 +75,11 @@ savePng("assets/ui/health.png", buildHealthIcons(), 8)
 
 // Шрифт: атлас с разметкой — для Phaser, ttf — для меню React
 for (const [name, font] of Object.entries(buildFonts())) {
-  savePng(`assets/ui/font-${name}.png`, font.img, 3)
-  writeFile(`assets/ui/font-${name}.xml`, font.xml)
-  writeFile(`assets/ui/font-${name}.ttf`, font.ttf)
+  if (font.img) {
+    savePng(`assets/ui/font-${name}.png`, font.img, 3)
+    writeFile(`assets/ui/font-${name}.xml`, font.xml)
+  }
+  if (font.ttf) writeFile(`assets/ui/font-${name}.ttf`, font.ttf)
 }
 
 savePng("assets/ui/menu-frame.png", buildMenuFrame(), 8)
