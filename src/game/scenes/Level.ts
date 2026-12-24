@@ -2,16 +2,20 @@ import Phaser from "phaser"
 import { ASSETS, REGISTRY, SCENES } from "../constants"
 import { debugInfo } from "../dev/debugInfo"
 import { Bandit } from "../entities/Bandit"
+import { Checkpoint } from "../entities/Checkpoint"
 import { Dagger } from "../entities/Dagger"
 import { Player } from "../entities/Player"
 import { EventBus } from "../EventBus"
 import { InputActions } from "../systems/InputActions"
-import { createLevelMap, MAP } from "../systems/levelMap"
+import { createLevelMap, MAP, mapPoints } from "../systems/levelMap"
 import { DUSK_LAYERS, Parallax } from "../systems/Parallax"
 import { banditTuning, healthTuning, playerTuning } from "../tuning"
 
-/** Насколько ниже карты должен упасть герой, чтобы потерять сердце и вернуться на старт */
+/** Насколько ниже карты должен упасть герой, чтобы потерять сердце и вернуться к контрольной точке */
 const FALL_LIMIT = 64
+
+/** Возвращается герой чуть выше земли у контрольной точки и приземляется, как и на старте уровня */
+const RESPAWN_HEIGHT = 30
 
 /** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
 const FAIL_DELAY_MS = 900
@@ -20,7 +24,9 @@ export class Level extends Phaser.Scene {
   private player!: Player
   private actions!: InputActions
   private bandits: Bandit[] = []
-  private spawn = { x: 0, y: 0 }
+  private checkpoints: Checkpoint[] = []
+  /** Куда вернётся герой из пропасти: старт уровня, а потом последняя контрольная точка */
+  private respawnPoint = { x: 0, y: 0 }
   /** Герой побеждён: противники больше не нападают, пауза не ставится */
   private failed = false
   /** Уровень перезапускается: интерфейс не должен показывать главное меню */
@@ -34,7 +40,8 @@ export class Level extends Phaser.Scene {
     this.failed = false
     this.restarting = false
 
-    // Порядок создания = порядок отрисовки: фон, декор сзади, земля, разбойники, герой, декор спереди.
+    // Порядок создания = порядок отрисовки: фон, декор сзади, земля, контрольные точки, разбойники,
+    // герой, декор спереди.
     // Кинжалы создаются при первых бросках, поэтому летят поверх всего
     const parallax = new Parallax(this, DUSK_LAYERS)
 
@@ -46,7 +53,7 @@ export class Level extends Phaser.Scene {
         `Карта ${ASSETS.level01}: нет точки "${MAP.spawn}" в слое "${MAP.objectLayer}"`,
       )
     }
-    this.spawn = { x: spawn.x, y: spawn.y }
+    this.respawnPoint = { x: spawn.x, y: spawn.y }
 
     // Стены мира слева и справа; снизу нет — герой падает в пропасть
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels)
@@ -70,18 +77,18 @@ export class Level extends Phaser.Scene {
       )
     }
 
-    // Разбойники — точки класса bandit в слое объектов: точка — там, где стоят ноги
-    this.bandits = (
-      map.filterObjects(MAP.objectLayer, (o) => o.type === MAP.bandit) ?? []
-    ).flatMap((o) =>
-      o.x === undefined || o.y === undefined
-        ? []
-        : [new Bandit(this, o.x, o.y, throwDagger)],
+    this.checkpoints = mapPoints(map, MAP.checkpoint).map(
+      ({ x, y }) => new Checkpoint(this, x, y),
     )
-    for (const bandit of this.bandits) bandit.faceTowards(this.spawn.x)
+
+    // Разбойники — точки класса bandit в слое объектов: точка — там, где стоят ноги
+    this.bandits = mapPoints(map, MAP.bandit).map(
+      ({ x, y }) => new Bandit(this, x, y, throwDagger),
+    )
+    for (const bandit of this.bandits) bandit.faceTowards(spawn.x)
 
     this.actions = new InputActions(this)
-    this.player = new Player(this, this.spawn.x, this.spawn.y, this.actions)
+    this.player = new Player(this, spawn.x, spawn.y, this.actions)
     addFrontDecor()
 
     this.physics.add.collider(this.player, ground)
@@ -155,6 +162,12 @@ export class Level extends Phaser.Scene {
       : { x: this.player.x, groundY: this.player.groundY }
     for (const bandit of this.bandits) bandit.update(time, delta, target)
 
+    for (const point of this.checkpoints) {
+      if (!this.failed && point.reach(this.player.x)) {
+        this.respawnPoint = { x: point.x, y: point.y - RESPAWN_HEIGHT }
+      }
+    }
+
     if (
       !this.failed &&
       this.player.y > this.physics.world.bounds.height + FALL_LIMIT
@@ -181,13 +194,15 @@ export class Level extends Phaser.Scene {
   }
 
   /**
-   * Герой упал в пропасть: минус сердце и возврат на старт, с последним сердцем — поражение.
+   * Герой упал в пропасть: минус сердце и возврат к последней контрольной точке (до неё — на старт),
+   * с последним сердцем — поражение.
    * Неуязвимость после попадания от пропасти не спасает
    */
   private fallIntoPit(): void {
     this.player.health.lose(healthTuning.invulnerableMs)
     this.healthLost()
-    if (!this.failed) this.player.respawn(this.spawn.x, this.spawn.y)
+    if (this.failed) return
+    this.player.respawn(this.respawnPoint.x, this.respawnPoint.y)
   }
 
   /** Герой потерял сердце: показать в HUD, а если оно последнее — поражение */

@@ -21,6 +21,7 @@ export const ASSETS = {
   hero: "hero",
   bandit: "bandit",
   dagger: "dagger",
+  checkpoint: "checkpoint",
   health: "health",
   fontText: "font-text",
   fontTitle: "font-title",

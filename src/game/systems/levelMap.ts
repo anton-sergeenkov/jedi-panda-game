@@ -11,6 +11,8 @@ export const MAP = {
   spawn: "spawn",
   /** Класс точки-разбойника: точка — там, где стоят его ноги */
   bandit: "bandit",
+  /** Класс контрольной точки: точка — на земле, под фонарём */
+  checkpoint: "checkpoint",
   /** Свойство тайла: твёрдый только сверху, снизу сквозь него можно запрыгнуть */
   oneWay: "oneWay",
 } as const
@@ -50,4 +52,17 @@ export function createLevelMap(scene: Phaser.Scene, key: string): LevelMap {
   })
 
   return { map, ground, addFrontDecor: () => decorLayer(MAP.decorFrontLayer) }
+}
+
+/** Точки класса type из слоя объектов, слева направо */
+export function mapPoints(
+  map: Phaser.Tilemaps.Tilemap,
+  type: string,
+): { x: number; y: number }[] {
+  const objects = map.filterObjects(MAP.objectLayer, (o) => o.type === type)
+  return (objects ?? [])
+    .flatMap(({ x, y }) =>
+      x === undefined || y === undefined ? [] : [{ x, y }],
+    )
+    .sort((a, b) => a.x - b.x)
 }

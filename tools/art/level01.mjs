@@ -1,5 +1,6 @@
-// Первая версия карты level-01 «Бамбуковый храм». Дальше карту правят в Tiled:
-// повторный запуск генератора затрёт ручные правки (build.mjs запускает его только с аргументом level)
+// Карта level-01 «Бамбуковый храм». Мелкие правки делают в Tiled, и повторный запуск генератора
+// их затрёт (build.mjs запускает его только с аргументом level). Поэтому перед запуском сверить
+// карту с генератором и перенести сюда то, что изменили руками
 import { rng } from "./lib.mjs"
 import {
   COLUMNS,
@@ -13,11 +14,17 @@ import {
   W,
 } from "./tileset.mjs"
 
-const WIDTH = 150
+/** Уровень из двух половин: дорога до ворот и дорога к храму */
+const HALF = 150
+const WIDTH = HALF * 2
 const HEIGHT = 23
 const TILESET = { name: "temple", image: "../tilesets/temple.png" }
 
-/** Участки земли: [первая колонка, последняя колонка, строка поверхности] */
+/**
+ * Участки земли: [первая колонка, последняя колонка, строка поверхности].
+ * Полный прыжок с разбега — 7,6 тайла. От подножия ступени или глыбы до следующей ямы должно быть
+ * не меньше 9: иначе прыжок через препятствие уносит прямо в яму
+ */
 const GROUND = [
   [0, 27, 19],
   [31, 44, 19],
@@ -26,7 +33,17 @@ const GROUND = [
   [66, 80, 19],
   [87, 100, 19],
   [101, 112, 18],
-  [118, 149, 19],
+  [118, 166, 19],
+  // вторая половина: холм в две ступени, мост, кладбище, ворота, долина, храм
+  [171, 175, 18],
+  [176, 180, 16],
+  [181, 189, 14],
+  [194, 199, 17],
+  [218, 239, 19],
+  [246, 256, 19],
+  [257, 262, 16],
+  [263, 272, 19],
+  [277, 299, 19],
 ]
 
 /** Каменная кладка: [первая колонка, последняя колонка, верхняя строка, нижняя строка] */
@@ -35,24 +52,51 @@ const STONE = [
   [83, 84, 17, 17],
   [92, 95, 16, 18],
   [104, 105, 16, 17],
+  [222, 225, 16, 18],
+  [249, 251, 17, 18],
+  [291, 292, 18, 18],
+  [293, 299, 17, 18],
 ]
 
-/** Деревянные мостки (сквозь них можно запрыгнуть снизу): [первая колонка, последняя колонка, строка] */
+/**
+ * Деревянные мостки (сквозь них можно запрыгнуть снизу): [первая колонка, последняя колонка, строка].
+ * Сойдя с мостка, герой пролетает вперёд до 4 тайлов: под этим местом нужна земля
+ */
 const PLANKS = [
   [19, 23, 16],
   [53, 58, 17],
   [60, 63, 14],
   [96, 99, 13],
   [114, 116, 15],
+  [172, 174, 14],
+  [182, 184, 10],
+  [200, 205, 17],
+  [209, 213, 15],
+  [228, 231, 13],
+  [242, 243, 17],
+  [264, 266, 15],
+  [278, 280, 15],
 ]
 
 /** Опоры под мостками: [колонка, верхняя строка] — до низа карты */
 const POSTS = [
   [54, 18],
   [57, 18],
+  [201, 18],
+  [204, 18],
+  [210, 16],
+  [212, 16],
+  [242, 18],
+  [243, 18],
 ]
 
 const SPAWN_COLUMN = 3
+
+/** Разбойники: колонка. Стоят на земле, рядом нужно место, чтобы его перепрыгнуть */
+const BANDITS = [18, 73, 158, 232, 286]
+
+/** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая половина */
+const CHECKPOINTS = [137]
 
 export function buildLevel01() {
   const terrain = Array.from({ length: HEIGHT }, () =>
@@ -66,7 +110,7 @@ export function buildLevel01() {
   for (const [c0, c1, top, bottom] of STONE) fill(c0, c1, top, bottom, "stone")
   for (const [c0, c1, row] of PLANKS) fill(c0, c1, row, row, "plank")
 
-  const random = rng(2026)
+  let random
   const ground = new Array(WIDTH * HEIGHT).fill(0)
   const back = new Array(WIDTH * HEIGHT).fill(0)
   const front = new Array(WIDTH * HEIGHT).fill(0)
@@ -83,43 +127,45 @@ export function buildLevel01() {
   }
   const pick = (list) => list[Math.floor(random() * list.length)]
 
-  for (let r = 0; r < HEIGHT; r++) {
-    for (let c = 0; c < WIDTH; c++) {
-      const kind = terrain[r][c]
-      if (!kind) continue
-      if (kind === "plank") {
-        const left = terrain[r][c - 1] === "plank"
-        const right = terrain[r][c + 1] === "plank"
-        const { plank } = TILES
-        put(
-          ground,
-          c,
-          r,
-          left && right
-            ? plank.middle
-            : left
-              ? plank.right
-              : right
-                ? plank.left
-                : plank.single,
-        )
-        continue
+  const tileGround = (from, to) => {
+    for (let r = 0; r < HEIGHT; r++) {
+      for (let c = from; c <= to; c++) {
+        const kind = terrain[r][c]
+        if (!kind) continue
+        if (kind === "plank") {
+          const left = terrain[r][c - 1] === "plank"
+          const right = terrain[r][c + 1] === "plank"
+          const { plank } = TILES
+          put(
+            ground,
+            c,
+            r,
+            left && right
+              ? plank.middle
+              : left
+                ? plank.right
+                : right
+                  ? plank.left
+                  : plank.single,
+          )
+          continue
+        }
+        const mask =
+          (solid(c, r - 1) ? 0 : N) |
+          (solid(c + 1, r) ? 0 : E) |
+          (solid(c, r + 1) ? 0 : S) |
+          (solid(c - 1, r) ? 0 : W)
+        let id = kind === "earth" ? TILES.earth(mask) : TILES.stone(mask)
+        if (kind === "earth" && mask === 0 && random() < 0.14)
+          id = pick(TILES.earthFill)
+        if (kind === "earth" && mask === N && random() < 0.3)
+          id = pick(TILES.earthTop)
+        if (kind === "stone" && mask === 0 && random() < 0.3)
+          id = pick(TILES.stoneFill)
+        if (kind === "stone" && mask === N && random() < 0.4)
+          id = pick(TILES.stoneTop)
+        put(ground, c, r, id)
       }
-      const mask =
-        (solid(c, r - 1) ? 0 : N) |
-        (solid(c + 1, r) ? 0 : E) |
-        (solid(c, r + 1) ? 0 : S) |
-        (solid(c - 1, r) ? 0 : W)
-      let id = kind === "earth" ? TILES.earth(mask) : TILES.stone(mask)
-      if (kind === "earth" && mask === 0 && random() < 0.14)
-        id = pick(TILES.earthFill)
-      if (kind === "earth" && mask === N && random() < 0.3)
-        id = pick(TILES.earthTop)
-      if (kind === "stone" && mask === 0 && random() < 0.3)
-        id = pick(TILES.stoneFill)
-      if (kind === "stone" && mask === N && random() < 0.4)
-        id = pick(TILES.stoneTop)
-      put(ground, c, r, id)
     }
   }
 
@@ -169,67 +215,158 @@ export function buildLevel01() {
   }
   const single = (col, id) => stack(col, [id])
 
-  bamboo(0, 6)
-  bamboo(1, 8)
-  bamboo(2, 5)
-  stack(6, TILES.lantern)
-  torii(9)
-  stack(17, TILES.lantern)
-  stack(25, TILES.banner)
-  bamboo(33, 7)
-  bamboo(34, 5)
-  single(36, TILES.skull)
-  stack(43, TILES.banner)
-  bamboo(47, 6)
-  stack(50, TILES.lantern)
-  bamboo(61, 9)
-  stack(64, TILES.banner)
-  stack(68, TILES.grave)
-  single(69, TILES.sword)
-  stack(71, TILES.grave)
-  single(72, TILES.skull)
-  stack(74, TILES.grave)
-  single(75, TILES.sword)
-  fence(76, 79)
-  stack(89, TILES.lantern)
-  single(91, TILES.skull)
-  bamboo(98, 6)
-  bamboo(99, 8)
-  stack(103, TILES.banner)
-  single(107, TILES.sword)
-  stack(109, TILES.grave)
-  bamboo(111, 7)
-  bamboo(120, 6)
-  stack(125, TILES.banner)
-  bamboo(128, 7)
-  stack(131, TILES.lantern)
-  torii(134)
-  stack(142, TILES.lantern)
-  stack(145, TILES.banner)
-  bamboo(147, 8)
-  bamboo(148, 6)
-  bamboo(149, 7)
+  const decorateRoad = () => {
+    bamboo(0, 6)
+    bamboo(1, 8)
+    bamboo(2, 5)
+    stack(6, TILES.lantern)
+    torii(9)
+    stack(17, TILES.lantern)
+    stack(25, TILES.banner)
+    bamboo(33, 7)
+    bamboo(34, 5)
+    single(36, TILES.skull)
+    stack(43, TILES.banner)
+    bamboo(47, 6)
+    stack(50, TILES.lantern)
+    bamboo(61, 9)
+    stack(64, TILES.banner)
+    stack(68, TILES.grave)
+    single(69, TILES.sword)
+    stack(71, TILES.grave)
+    single(72, TILES.skull)
+    stack(74, TILES.grave)
+    single(75, TILES.sword)
+    fence(76, 79)
+    stack(89, TILES.lantern)
+    single(91, TILES.skull)
+    bamboo(98, 6)
+    bamboo(99, 8)
+    stack(103, TILES.banner)
+    single(107, TILES.sword)
+    stack(109, TILES.grave)
+    bamboo(111, 7)
+    bamboo(120, 6)
+    stack(125, TILES.banner)
+    bamboo(128, 7)
+    stack(131, TILES.lantern)
+    torii(134)
+    stack(142, TILES.lantern)
+    stack(145, TILES.banner)
+    bamboo(147, 8)
+    bamboo(148, 6)
+    bamboo(149, 7)
+  }
 
+  const decorateTemple = () => {
+    bamboo(150, 9)
+    bamboo(151, 5)
+    stack(154, TILES.lantern)
+    stack(161, TILES.banner)
+    single(164, TILES.skull)
+    single(172, TILES.sword)
+    stack(174, TILES.lantern)
+    bamboo(177, 7)
+    bamboo(178, 5)
+    stack(182, TILES.grave)
+    single(184, TILES.skull)
+    bamboo(186, 7)
+    bamboo(187, 5)
+    stack(189, TILES.lantern)
+    stack(195, TILES.banner)
+    bamboo(196, 8)
+    bamboo(197, 6)
+    stack(199, TILES.lantern)
+    stack(219, TILES.lantern)
+    single(221, TILES.sword)
+    single(224, TILES.skull)
+    stack(227, TILES.grave)
+    stack(229, TILES.grave)
+    stack(234, TILES.grave)
+    single(235, TILES.sword)
+    fence(236, 239)
+    bamboo(246, 9)
+    bamboo(247, 6)
+    stack(253, TILES.lantern)
+    torii(257)
+    single(264, TILES.sword)
+    stack(266, TILES.grave)
+    bamboo(269, 7)
+    bamboo(270, 5)
+    stack(278, TILES.lantern)
+    stack(282, TILES.banner)
+    single(284, TILES.skull)
+    stack(288, TILES.banner)
+    stack(290, TILES.lantern)
+    torii(293)
+    bamboo(299, 8)
+  }
+
+  // ---------- мелкий декор на поверхности ----------
+  const scatter = (from, to) => {
+    for (let c = from; c <= to; c++) {
+      for (let r = 1; r < HEIGHT; r++) {
+        if (!solid(c, r) || solid(c, r - 1) || terrain[r - 1][c]) continue
+        const roll = random()
+        if (!busy.has(`${c},${r - 1}`)) {
+          if (roll < 0.3) put(back, c, r - 1, pick(TILES.grass))
+          else if (roll < 0.4) put(back, c, r - 1, pick(TILES.lily))
+          else if (roll < 0.44) put(back, c, r - 1, TILES.rocks)
+        }
+        // немного травы перед героем — для глубины
+        if (random() < 0.12) put(front, c, r - 1, pick(TILES.grass))
+      }
+    }
+  }
+
+  // У половин свои зёрна: правка одной не меняет случайный декор другой
+  for (const [from, to, seed, decorate] of [
+    [0, HALF - 1, 2026, decorateRoad],
+    [HALF, WIDTH - 1, 2027, decorateTemple],
+  ]) {
+    random = rng(seed)
+    tileGround(from, to)
+    decorate()
+    scatter(from, to)
+  }
   for (const [col, top] of POSTS) {
     for (let r = top; r < HEIGHT; r++) put(back, col, r, TILES.post)
   }
 
-  // ---------- мелкий декор на поверхности ----------
-  for (let c = 0; c < WIDTH; c++) {
-    for (let r = 1; r < HEIGHT; r++) {
-      if (!solid(c, r) || solid(c, r - 1) || terrain[r - 1][c]) continue
-      const roll = random()
-      if (!busy.has(`${c},${r - 1}`)) {
-        if (roll < 0.3) put(back, c, r - 1, pick(TILES.grass))
-        else if (roll < 0.4) put(back, c, r - 1, pick(TILES.lily))
-        else if (roll < 0.44) put(back, c, r - 1, TILES.rocks)
-      }
-      // немного травы перед героем — для глубины
-      if (random() < 0.12) put(front, c, r - 1, pick(TILES.grass))
-    }
-  }
-
-  const spawnTop = surface(SPAWN_COLUMN)
+  const point = (id, name, type, x, y) => ({
+    id,
+    name,
+    type,
+    point: true,
+    x,
+    y,
+    width: 0,
+    height: 0,
+    rotation: 0,
+    visible: true,
+  })
+  const middle = (column) => column * TILE + TILE / 2
+  const objects = [
+    point(
+      1,
+      "spawn",
+      "",
+      middle(SPAWN_COLUMN),
+      surface(SPAWN_COLUMN) * TILE - 30,
+    ),
+    ...BANDITS.map((c, i) =>
+      point(i + 2, "", "bandit", middle(c), surface(c) * TILE),
+    ),
+    ...CHECKPOINTS.map((c, i) =>
+      point(
+        BANDITS.length + i + 2,
+        "",
+        "checkpoint",
+        c * TILE,
+        surface(c) * TILE,
+      ),
+    ),
+  ]
   const tileLayer = (id, name, data) => ({
     id,
     name,
@@ -256,7 +393,7 @@ export function buildLevel01() {
     tilewidth: TILE,
     tileheight: TILE,
     nextlayerid: 5,
-    nextobjectid: 2,
+    nextobjectid: objects.length + 1,
     layers: [
       tileLayer(1, "decor-back", back),
       tileLayer(2, "ground", ground),
@@ -270,20 +407,7 @@ export function buildLevel01() {
         y: 0,
         opacity: 1,
         visible: true,
-        objects: [
-          {
-            id: 1,
-            name: "spawn",
-            type: "",
-            point: true,
-            x: SPAWN_COLUMN * TILE + TILE / 2,
-            y: spawnTop * TILE - 30,
-            width: 0,
-            height: 0,
-            rotation: 0,
-            visible: true,
-          },
-        ],
+        objects,
       },
     ],
     tilesets: [tilesetJson(1)],

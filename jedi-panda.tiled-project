@@ -13,6 +13,15 @@
       "name": "bandit",
       "type": "class",
       "useAs": ["object"]
+    },
+    {
+      "color": "#ff5ef06e",
+      "drawFill": true,
+      "id": 2,
+      "members": [],
+      "name": "checkpoint",
+      "type": "class",
+      "useAs": ["object"]
     }
   ]
 }

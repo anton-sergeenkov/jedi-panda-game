@@ -245,7 +245,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     blocked.down = false
   }
 
-  /** Вернуть на точку появления (после падения в пропасть) */
+  /** Вернуть на старт или к контрольной точке (после падения в пропасть) */
   respawn(x: number, y: number): void {
     this.body.reset(x, y)
     this.ground = y
