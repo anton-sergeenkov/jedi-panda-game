@@ -11,10 +11,14 @@ import { healthTuning, playerTuning as tuning } from "../tuning"
 export type PlayerState = "idle" | "run" | "jump" | "fall" | "hurt"
 
 /**
- * Хитбокс уже спрайта 64×48 и стоит по центру кадра: поля шляпы и меч не цепляются
- * за края платформ, а при развороте влево хитбокс остаётся на месте
+ * Хитбокс уже спрайта 80×48 и стоит по центру кадра: поля шляпы и меч не цепляются
+ * за края платформ, а при развороте влево хитбокс остаётся на месте. По высоте — от полей
+ * шляпы до стоп
  */
-const BODY = { width: 14, height: 38, offsetX: 25, offsetY: 10 }
+const BODY = { width: 14, height: 34, offsetX: 33, offsetY: 14 }
+
+/** Скорость, на которую нарисован бег: стопа уходит назад на 7 px за кадр в 45 мс */
+const RUN_ANIMATION_SPEED = 156
 
 /** Вспышка при попадании: весь силуэт белый */
 const HIT_FLASH_MS = 90
@@ -72,7 +76,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           },
         },
         run: {
-          enter: () => this.play({ key: "run", repeat: -1 }),
+          // Темп шагов — под скорость бега, иначе стопы скользят по земле
+          enter: () =>
+            this.play({
+              key: "run",
+              repeat: -1,
+              timeScale: tuning.runSpeed / RUN_ANIMATION_SPEED,
+            }),
+          // Phaser переносит темп на следующую анимацию, поэтому возвращаем обычный
+          exit: () => {
+            this.anims.timeScale = 1
+          },
           update: () => {
             if (!grounded()) return airborne()
             if (

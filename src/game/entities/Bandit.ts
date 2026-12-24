@@ -15,7 +15,7 @@ export type BanditState = "idle" | "windup" | "throw"
 const BODY = { width: 22, height: 42, offsetX: 13, offsetY: 6 }
 
 /** Кисть выброшенной вперёд руки в кадре броска, от ног: отсюда вылетает кинжал */
-const HAND = { x: 14, y: -28 }
+const HAND = { x: 15, y: -25 }
 
 /** Куда смотрит и где стоит цель — герой */
 export interface BanditTarget {

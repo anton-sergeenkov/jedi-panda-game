@@ -1,4 +1,6 @@
 @docs/*
 # Экспорт из Aseprite и Tiled: формат задают инструменты
 public/assets
+# История персонажей: скрипты версий хранятся как есть
+@heroes/*/
 package-lock.json

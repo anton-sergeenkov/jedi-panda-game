@@ -1,380 +1,703 @@
 // Герой: панда-ронин в соломенной шляпе-касе, тёмном кимоно и светлых хакама,
-// с зелёным световым мечом.
-// Кадры 64×48, фигура по центру, смотрит вправо. Кадр собирается из частей, у каждой части
-// свой контур 1 px
+// с зелёным световым мечом. Кадры 80×48, фигура по центру, смотрит вправо.
+//
+// Корпус развёрнут к зрителю в три четверти: правые рука и нога — ближние, на картинке они
+// слева; левые — дальние, справа, темнее и частично за корпусом. Позы стоят на скелете
+// с постоянной длиной костей (figure.mjs), поэтому в движении руки и ноги не растягиваются
+import {
+  add,
+  ball,
+  bone,
+  drawRows,
+  joint,
+  limb,
+  mix,
+  ribbon,
+  toneLevel,
+} from "./figure.mjs"
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
 import { STEEL } from "./palette.mjs"
 
-export const FRAME = { width: 64, height: 48 }
-
-// Координаты частей ниже заданы для фигуры шириной 32 px; в кадре 64 она сдвинута вправо на OX
-// и стоит ровно по центру. Запас по бокам — под меч, наклонённый вперёд или отведённый назад
-const OX = (FRAME.width - 32) / 2
-
-export const PAL = {
-  o: "#121116", // контур, нос
-  K: "#2b2a33", // чёрный мех
-  D: "#1d1c22", // чёрный мех, дальняя сторона
-  k: "#4a4855", // блик на чёрном мехе
-  W: "#e6e2da", // белый мех
-  w: "#b3ada6", // тень на белом мехе
-  E: "#fbf6ea", // блик в глазу
-  S: "#d0877d", // шрам
-  B: "#c48a52", // солома на свету
-  A: "#a06a3c", // солома
-  a: "#7a4c2b", // солома в тени
-  b: "#573520", // швы плетения, край полей
-  M: "#3c3e4f", // кимоно
-  m: "#2a2b38", // кимоно в тени
-  L: "#666a86", // кимоно на свету
-  C: "#c49a58", // шарф
-  c: "#94733f", // шарф в тени
-  Q: "#e0bf80", // шарф на свету
-  H: "#8f8f9e", // хакама
-  h: "#6a6a79", // хакама в тени, дальняя штанина
-  J: "#b6b6c4", // складки хакама на свету
-  F: "#6b4430", // сандалии
-  f: "#47291c", // тень сандалий
-  T: STEEL.light, // рукоять меча, блик
-  t: STEEL.base, // рукоять меча
-  X: STEEL.dark, // рукоять меча, тень
-  Z: "#effff2", // световой клинок, сердцевина
-  Y: "#5ef06e", // световой клинок
-  V: "#4fe06480", // свечение вокруг клинка, полупрозрачное
-}
-
+export const FRAME = { width: 80, height: 48 }
 const FW = FRAME.width
 const FH = FRAME.height
 
+// Координаты частей ниже заданы для фигуры шириной 32 px; в кадре 80 она сдвинута вправо на OX
+// и стоит ровно по центру. Запас по бокам — под клинок, наклонённый вперёд или отведённый назад
+const OX = (FW - 32) / 2
+
 const { Layer, composite } = frameLayers(FW, FH, OX)
 
-// Шляпа-каса 26×7: соломенный конус, к полям положе. Свет справа сверху,
-// плетение — радиальные швы
-const HAT_HALF = [2, 3, 5, 7, 9, 11, 13]
-function hatPart(x, y) {
-  const layer = new Layer()
-  const cx = 16 + x
-  HAT_HALF.forEach((hw, r) => {
-    const brim = r === HAT_HALF.length - 1
-    for (let i = -hw; i < hw; i++) {
-      const u = (i + 0.5) / hw // -1 слева … 1 справа
-      let c = u < -0.3 ? "a" : u > 0.15 ? "B" : "A"
-      for (const seam of [-0.6, 0.05, 0.62])
-        if (Math.abs(u - seam) * hw < 0.5) c = c === "B" ? "A" : "b"
-      if (brim) c = u > 0.15 ? "A" : "b"
-      layer.set(cx + i, 2 + y + r, c)
-    }
-  })
-  return layer
+// ---------- цвета ----------
+
+// Материалы: пять тонов от глубокой тени до кромки на свету, far — дальняя от зрителя сторона
+const FUR = {
+  near: ["#17151a", "#221f25", "#302c33", "#4c464f", "#716a74"],
+  far: ["#121115", "#1a181d", "#25222a", "#38333c", "#4c464f"],
+}
+const KIMONO = {
+  near: ["#1b1f33", "#272d49", "#374164", "#4c5985", "#7081b0"],
+  far: ["#151829", "#1d2238", "#29304c", "#374164", "#4c5985"],
+}
+const HAKAMA = {
+  near: ["#55525f", "#74727f", "#9795a1", "#b7b5bf", "#d8d6da"],
+  far: ["#3e3c48", "#514f5b", "#686672", "#7f7d89", "#9795a1"],
+}
+const SANDAL = { near: "#94673f", far: "#5f3f27" }
+const WRAP = ["#6f6558", "#94887a", "#b8ac97", "#d8cdb6", "#ece3cf"]
+const STRAW = ["#5a371f", "#80522e", "#a97443", "#cb985b", "#e8c288"]
+const SCARF = ["#6d4f29", "#95723b", "#c19851", "#dfbb74", "#f1d89d"]
+
+/** Контур подкрашен под материал: одинаковые чёрные обводки резали бы фигуру на куски */
+const EDGE = {
+  fur: "#121116",
+  face: "#2a242b",
+  straw: "#2b190f",
+  kimono: "#0f1120",
+  hakama: "#2a2833",
+  scarf: "#3f2c15",
 }
 
-// Голова 17×10 в три четверти, развёрнута по ходу движения. Ближнее пятно — капля у середины
-// головы, уходит назад-вниз, по её заднему краю — шрам; дальнее пятно прижато к контуру.
-// Нос — широкий чёрный треугольник под дальним глазом, морда чуть выступает за контур.
-// Верхний ряд закрыт контуром полей шляпы, под ними тень, из неё блестят глаза. Свет справа
+/** Световой клинок: сердцевина, края и полупрозрачное свечение вокруг */
+export const SABER = { core: "#effff2", edge: "#5ef06e", glow: "#4fe06480" }
+
+// ---------- голова ----------
+
+// Голова 19×10 в три четверти, развёрнута по ходу движения. Пятна-капли уходят от глаз
+// вниз и наружу, дальнее обрезано краем морды; светлая морда с носом выступает за контур
+// щеки на 1 px. Шрам — косой просвет в нижней части ближнего пятна, глаз он не задевает
 const FACE = [
-  "wwwwwwwwwwwwwwww.",
-  ".wwwKKKKwwwwKKKw.",
-  "wwwKSKKEKwwwKEKK.",
-  "wWWKSKKKKWWWWKKK.",
-  "wWKKSKKWWWWWWWKKW",
-  "wWWKSWWWWWWoooWWW",
-  "wWWWSWWWWWWWoWWWW",
-  ".wWWWWWWWWWWWWWW.",
-  "..wwWWWWWWWWWWw..",
-  "....wwwwwwwwww...",
+  "..01122222KKK12KK1.",
+  ".01222KKKKK222KKK..",
+  ".01222KKqeK33KqeK4.",
+  "01222KSKKKK333KKK4.",
+  "01223KKSKK33333KK4.",
+  "01233KKKS3344444444",
+  ".0233KKK33344nnnn44",
+  ".0123333333344nn44.",
+  "..01223333334r44...",
+  "...001122222rr3....",
 ]
-// При попадании глаза зажмурены: без блика
-const HURT_FACE = FACE.map((row) => row.replaceAll("E", "K"))
-const headPart = (x, y, face = FACE) => new Layer().ascii(face, 8 + x, 9 + y)
-// Ближнее ухо выглядывает из-под полей шляпы у затылка
-const earPart = (x, y) =>
-  new Layer().disc(6.5 + x, 11 + y, 2.4, "K").set(6 + x, 10 + y, "k")
+/** Глаза закрыты: герой моргает или зажмурился от удара */
+const SHUT_FACE = FACE.map((row) => row.replaceAll("qe", "Kq"))
+const FACE_COLORS = {
+  0: "#7d7482", // белый мех в глубокой тени
+  1: "#a69da5", // в тени: край щеки, полоса под полями шляпы
+  2: "#cbc4c1",
+  3: "#e8e3db",
+  4: "#faf7f0", // на свету и на морде
+  K: FUR.near[1], // пятна вокруг глаз
+  q: FUR.near[3], // глаз
+  e: "#fff8e4", // блик в глазу
+  S: "#c4857a", // шрам
+  n: "#17141a", // нос
+  r: "#7a6a70", // рот
+}
+const headPart = ([x, y], face) =>
+  drawRows(new Layer({ edge: EDGE.face }), face, 7 + x, 15 + y, FACE_COLORS)
 
-// Торс 18×13: тёмное кимоно, на груди охристый шарф широким треугольником, внизу пояс хакама
-const TORSO_SPAN = [
-  [5, 12],
-  [3, 14],
-  [1, 16],
-  [0, 17],
-  [0, 17],
-  [0, 17],
-  [0, 17],
-  [0, 17],
-  [0, 17],
-  [0, 17],
-  [1, 16],
-  [1, 16],
-  [1, 16],
+// Уши торчат сквозь прорези в шляпе: видное из-под полей ухо читалось как пучок волос
+const farEarPart = ([x, y]) =>
+  ball(new Layer({ edge: EDGE.fur }), [22 + x, 9.6 + y], 2.2, FUR.far)
+const nearEarPart = ([x, y]) =>
+  ball(new Layer({ edge: EDGE.fur }), [10 + x, 9.9 + y], 2.6, FUR.near)
+/** Край прорези закрывает низ ближнего уха: ухо выходит из соломы, а не лежит на ней */
+const earSlitPart = ([x, y]) =>
+  drawRows(new Layer({ edge: null }), ["1111222", ".22233."], 7 + x, 12 + y, {
+    1: STRAW[1],
+    2: STRAW[2],
+    3: STRAW[3],
+  })
+
+// Шляпа-каса: соломенный конус с вогнутым скатом. Смотрим чуть сверху, поэтому край полей —
+// дуга, а не прямая черта. tilt — наклон вперёд в градусах, вокруг середины полей
+const HAT = { radius: 12.2, height: 6, squash: 0.1 }
+const HAT_SEAMS = [0.45, 0.85, 1.3, 1.75, 2.2, 2.65]
+function hatPart([x, y], tilt) {
+  const layer = new Layer({ edge: EDGE.straw })
+  const a = (tilt * Math.PI) / 180
+  // точка на передней половине конуса: t — от верхушки (0) к полям (1), p — угол вокруг оси
+  const at = (t, p) => {
+    const r = HAT.radius * (0.8 * t + 0.2 * t ** 3) + 0.8
+    const dx = r * Math.cos(p)
+    const dy = HAT.height * (t - 1) + HAT.squash * r * Math.sin(p)
+    return [
+      16 + x + dx * Math.cos(a) - dy * Math.sin(a),
+      7.2 + y + HAT.height + dx * Math.sin(a) + dy * Math.cos(a),
+    ]
+  }
+  const tone = (p) => {
+    const light = 0.2 * Math.cos(p) + 0.25 * Math.sin(p)
+    return light > 0.3 ? 3 : light > 0.1 ? 2 : light > -0.1 ? 1 : 0
+  }
+  for (let t = 0; t <= 1; t += 0.02)
+    for (let p = 0; p <= Math.PI; p += 0.02)
+      layer.set(...at(t, p), STRAW[tone(p)])
+  for (const p of HAT_SEAMS)
+    for (let t = 0.2; t < 0.93; t += 0.02)
+      layer.set(...at(t, p), STRAW[Math.max(0, tone(p) - 1)])
+  // край полей ловит свет; рисуется последним, чтобы швы его не разрывали
+  for (let p = 0; p <= Math.PI; p += 0.02)
+    layer.set(...at(1, p), STRAW[tone(p) + 1])
+  return layer
+}
+
+// ---------- корпус ----------
+
+// Торс по строкам 24…34, от и до по x: покатые плечи, широкая спина, живот выдаётся вперёд.
+// Панда шире собственной головы — это крупный зверь
+const TRUNK = [
+  [12, 21],
+  [9, 23],
+  [7, 24],
+  [7, 25],
+  [6, 25],
+  [6, 26],
+  [6, 26],
+  [6, 27],
+  [6, 27],
+  [7, 27],
+  [7, 26],
 ]
-function torsoPart(x, y) {
-  const layer = new Layer()
-  const apex = 10 // острый конец шарфа сдвинут вправо: корпус в три четверти
-  TORSO_SPAN.forEach(([from, to], r) => {
-    for (let col = from; col <= to; col++) {
-      let c = col < from + 3 ? "m" : col > to - 2 ? "L" : "M"
-      // шарф: петля вокруг шеи и треугольник до середины живота
-      const half = r <= 1 ? 4.6 : (8 - r) * 0.8
-      if (r <= 8 && col >= apex - half && col <= apex + half)
-        c = col < apex - 1 ? "c" : col > apex + 1 ? "Q" : "C"
-      // складки кимоно продолжают края шарфа вниз
-      if (r >= 6 && r <= 9 && col === apex + 3 + Math.floor((r - 6) / 2))
-        c = "L"
-      if (r >= 6 && r <= 9 && col === apex - 3 - Math.floor((r - 6) / 2))
-        c = "m"
-      if (r >= 10) c = r === 10 ? "h" : "H" // верх хакама с завязками
-      layer.set(7 + x + col, 19 + y + r, c)
+/** Верх торса сдвигается с грудью, низ — с тазом: так корпус наклоняется, а не скользит */
+function torsoPart(chest, hips) {
+  const layer = new Layer({ edge: EDGE.kimono })
+  TRUNK.forEach(([from, to], row) => {
+    const [dx, dy] = mix(chest, hips, row / (TRUNK.length - 1))
+    const middle = (from + to) / 2
+    const half = (to - from) / 2 + 0.6
+    for (let x = from; x <= to; x++) {
+      const nx = ((x - middle) / half) * 0.96
+      const ny = ((row - 5.5) / 7.3) * 0.8
+      layer.set(x + dx, 24 + row + dy, KIMONO.near[toneLevel(nx, ny)])
+    }
+  })
+  // запах кимоно: светлая кромка полы от шеи к поясу
+  for (let k = 0; k < 6; k++) {
+    const [x, y] = add([23.6 - k * 0.8, 27 + k], chest)
+    layer.set(x, y, KIMONO.near[4]).set(x - 1, y, KIMONO.near[0])
+  }
+  return layer
+}
+
+// Шарф петлёй вокруг шеи: складки провисают дугами под подбородком
+const SCARF_ROWS = [
+  [9, 23],
+  [9, 24],
+  [10, 24],
+  [12, 23],
+  [14, 22],
+]
+function scarfPart([dx, dy]) {
+  const layer = new Layer({ edge: EDGE.scarf })
+  SCARF_ROWS.forEach(([from, to], row) => {
+    for (let x = from; x <= to; x++) {
+      const sag = Math.round(2.2 * (1 - ((x - 17.3) / 8) ** 2))
+      const level = toneLevel(((x - 16.4) / 8.2) * 0.9, (row - 1.7) / 5.4)
+      const fold = (row - sag + 9) % 3 === 0 ? 1 : 0
+      layer.set(x + dx, 24 + row + dy, SCARF[Math.max(0, level - fold)])
     }
   })
   return layer
 }
 
-/** Нога в хакама: широкая штанина от бедра до щиколотки, под ней сандалия */
-function legPart(points, far) {
-  const layer = new Layer().taper(points, 3.2, 4.3, far ? "h" : "H")
-  const [hx, hy] = points[0]
-  const [ax, ay] = points.at(-1)
-  if (!far) {
-    layer.pixelLine(hx + 1, hy + 3, ax + 1, ay + 1, "J")
-    layer.pixelLine(hx - 1, hy + 4, ax - 2, ay + 1, "h")
-  }
-  layer.ascii(far ? ["ffff", "fffff"] : ["FFFF.", "FFFFf"], ax - 1, ay + 3) // носок вперёд
-  return layer
-}
-
-const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-
-/** Кулак: чёрный мех с бликом */
-const fist = (layer, hand) =>
-  layer.disc(hand[0], hand[1], 1.5, "K").set(hand[0] + 1, hand[1] - 1, "k")
-
-/**
- * Рукав от локтя до запястья, кисть и кулак. У дальней руки эта часть рисуется поверх торса:
- * при хвате двумя руками дальняя рука выходит из-за корпуса и тянется к рукояти перед животом
- */
-function forearmPart(elbow, hand, far) {
-  const layer = new Layer()
-  const wrist = lerp(elbow, hand, 0.6)
-  layer.line([wrist, hand], 1.2, "K") // кисть, видна между рукавом и кулаком
-  // рукав со светлым краем сверху: иначе он и чёрный кулак тонут в тёмном кимоно
-  const shade = ([x, y]) => [x - 0.6, y + 0.6]
-  layer.line([elbow, wrist], 2, "L")
-  layer.line(
-    [shade(lerp(elbow, wrist, 0.1)), shade(wrist)],
-    1.2,
-    far ? "m" : "M",
+/** Конец шарфа за спиной; tail — параметры ленты, см. ribbon в figure.mjs */
+const scarfTailPart = (chest, tail) =>
+  ribbon(
+    new Layer({ edge: EDGE.scarf }),
+    add([8.4, 25.6], chest),
+    tail,
+    [0.85, 1.25],
+    SCARF,
   )
-  return fist(layer, hand)
-}
 
-/**
- * Рука: широкий рукав кимоно от плеча до запястья, свисающий мешок рукава у локтя, кулак.
- * Ближний рукав со светлым краем сверху справа, иначе он сливается с тёмным кимоно
- */
-function armPart(shoulder, elbow, hand, far) {
-  const layer = new Layer()
-  const sleeve = [elbow[0] - 0.5, elbow[1] + 1.5] // свисающий рукав
-  layer.line([shoulder, elbow], 2.6, far ? "m" : "L")
-  layer.disc(sleeve[0], sleeve[1], 2.3, far ? "m" : "L")
-  if (!far) {
-    const shade = ([x, y]) => [x - 0.7, y + 0.7]
-    layer.line([shade(shoulder), shade(elbow)], 1.9, "M")
-    layer.disc(...shade(sleeve), 1.6, "M")
+/** Пояс хакама: огибает живот, поэтому посередине провисает */
+function beltPart([dx, dy]) {
+  const layer = new Layer({ edge: EDGE.hakama })
+  for (let x = 7; x <= 26; x++) {
+    const u = (x - 16.9) / 10.1
+    const y = 32 + Math.round(1.6 * (1 - u * u))
+    const level = u > 0.1 && u < 0.7 ? 4 : u > -0.5 ? 3 : 2
+    layer
+      .set(x + dx, y + dy, HAKAMA.near[level])
+      .set(x + dx, y + 1 + dy, HAKAMA.near[level - 1])
   }
-  for (const [key, c] of forearmPart(elbow, hand, far).px) layer.px.set(key, c)
   return layer
 }
 
+// ---------- ноги ----------
+
+const LEG = { thigh: 5.4, shin: 5.2 }
+// Стопа в соломенной сандалии: rows — рисунок, x и y — его угол относительно щиколотки.
+// 1…3 — тона чёрного меха, F — подошва и ремешок, f — подошва в тени
+const FEET = {
+  flat: { x: -2, y: 0, rows: [".1122..", "111F23.", "FFFFFFF"] },
+  // касание пяткой, носок поднят
+  heel: { x: -2, y: -1, rows: [".1..3.", "11F22F", "122FFf", "FFf..."] },
+  // толчок носком, пятка в воздухе
+  push: { x: -2, y: -2, rows: [".12..", "F112.", ".F12.", "..F1F", "...FF"] },
+  // стопа висит носком вниз
+  hang: { x: -1, y: -1, rows: ["F12", "F12", "F1F", ".F3", "..F"] },
+  // голень отброшена назад, подошва смотрит вверх
+  back: { x: -4, y: -2, rows: ["..FF", ".F12", "F112", "F12."] },
+}
 /**
- * Световой меч: grip — ближняя к клинку рука, angle — направление клинка в градусах
- * (0 — вперёд, 90 — вверх). Дальняя рука держит рукоять ниже. Рукоять — металл с чёрными
- * рёбрами хвата; клинок — белая сердцевина, зелёные края и свечение вместо контура
+ * Нога: штанина хакама собрана под коленом, ниже — голень в чёрном меху и стопа.
+ * hip — бедренный сустав, foot — [x, y] щиколотки и положение стопы
  */
-function sword(grip, angle, length = 17) {
+function legParts(side, hip, [x, y, step]) {
+  const ankle = [x, y]
+  const knee = joint(hip, ankle, LEG.thigh, LEG.shin, 1)
+  const [, shadow, base, light] = FUR[side]
+  const shin = limb(
+    new Layer({ edge: EDGE.fur }),
+    [mix(knee, ankle, 0.3), ankle],
+    [1.8, 1.55],
+    FUR[side],
+  )
+  const foot = FEET[step]
+  drawRows(shin, foot.rows, Math.round(x) + foot.x, Math.round(y) + foot.y, {
+    1: shadow,
+    2: base,
+    3: light,
+    F: SANDAL[side],
+    f: SANDAL.far,
+  })
+  const cloth = limb(
+    new Layer({ edge: EDGE.hakama }),
+    [hip, knee, mix(knee, ankle, 0.45)],
+    [3.9, 3.3, 2.2],
+    HAKAMA[side],
+    { cutEnd: true },
+  )
+  // складки от пояса к колену
+  for (const [top, bottom] of [
+    [-1.3, -1.6],
+    [1.4, 0.7],
+  ])
+    cloth.pixelLine(
+      hip[0] + top,
+      hip[1],
+      knee[0] + bottom,
+      knee[1] + 1,
+      HAKAMA[side][1],
+    )
+  return [shin, cloth]
+}
+
+// ---------- руки и меч ----------
+
+const ARM = { upper: 6.9, fore: 7.5 }
+const FIST = {
+  near: [".34.", "2344", "1233", ".11."],
+  far: [".23.", "1234", "1123", ".11."],
+}
+/**
+ * Рука: рукав подвязан выше локтя, как перед боем, ниже — чёрный мех, светлые обмотки
+ * и кулак. По обмоткам видно, где какая рука. forearm и fist — отдельно от рукава:
+ * у дальней руки они бывают перед корпусом, а рукав всегда за ним
+ */
+function armParts(side, shoulder, elbow, hand) {
+  const forearm = limb(
+    new Layer({ edge: EDGE.fur }),
+    [mix(shoulder, elbow, 0.6), elbow, hand],
+    [1.8, 1.8, 1.5],
+    FUR[side],
+    { bias: 0.05 },
+  )
+  limb(
+    forearm,
+    [mix(elbow, hand, 0.24), mix(elbow, hand, 0.8)],
+    [1.8, 1.65],
+    WRAP,
+    { bias: side === "far" ? -0.15 : 0, cutStart: true, cutEnd: true },
+  )
+  const fist = drawRows(
+    new Layer({ edge: EDGE.fur }),
+    FIST[side],
+    Math.round(hand[0]) - 2,
+    Math.round(hand[1]) - 2,
+    FUR.near, // оба кулака светлые: в тёмном меху дальней стороны второй пропадает
+  )
+  const sleeve = limb(
+    new Layer({ edge: EDGE.kimono }),
+    [shoulder, mix(shoulder, elbow, 0.82)],
+    [2.8, 2.8],
+    KIMONO[side],
+    { cutEnd: true },
+  )
+  return { sleeve, forearm, fist }
+}
+
+// Точки вдоль меча, px от верхнего кулака: навершие, нижний кулак при хвате двумя руками,
+// кулак одной руки, эмиттер, кончик клинка. Клинок длиной с руку, как у настоящего меча
+const SWORD = {
+  pommel: -8.4,
+  lower: -6.2,
+  single: -2.8,
+  emitter: 2.8,
+  tip: 21.8,
+}
+/**
+ * Световой меч: hand — кулак, который стоит в точке heldAt, angle — направление клинка
+ * в градусах (0 — вперёд, 90 — вверх). Клинок — капсула: белая сердцевина, зелёные края
+ * и свечение вместо контура
+ */
+function sword(hand, heldAt, angle) {
   const a = (angle * Math.PI) / 180
   const dir = [Math.cos(a), -Math.sin(a)]
-  const perp = [-dir[1], dir[0]]
-  const at = (k) => [grip[0] + dir[0] * k, grip[1] + dir[1] * k]
-  const hilt = new Layer()
-  for (let k = -7; k <= 1.5; k += 0.5) {
-    const [x, y] = at(k)
-    // навершие, светлый металл у дальней руки, чёрные рёбра хвата под ближней, металл у эмиттера
-    const c =
-      k <= -6.5 ? "X" : k < -2 ? (k % 1 === 0 ? "t" : "T") : k < 0 ? "K" : "T"
-    hilt.set(x, y, c)
+  const at = (k) => [
+    hand[0] + dir[0] * (k - heldAt),
+    hand[1] + dir[1] * (k - heldAt),
+  ]
+  const hilt = new Layer({ edge: EDGE.fur })
+  for (let k = SWORD.pommel; k < SWORD.emitter; k += 0.5) {
+    const rib = k < -1 && Math.floor(k) % 2 !== 0
+    hilt.set(
+      ...at(k),
+      k <= SWORD.pommel + 0.5 ? STEEL.dark : rib ? STEEL.base : STEEL.light,
+    )
   }
-  const [ex, ey] = at(2)
-  hilt.set(ex, ey, "X").set(ex + perp[0], ey + perp[1], "X") // эмиттер чуть шире рукояти
+  const emitter = at(SWORD.emitter)
+  hilt.set(...emitter, STEEL.dark)
+  hilt.set(emitter[0] - dir[1], emitter[1] + dir[0], STEEL.dark) // шире рукояти
 
-  // клинок — капсула вдоль оси: цвет по расстоянию до оси, кончик скруглён сам
-  const blade = new Layer({ edge: "V", soft: true })
-  const from = 2.5
-  const [bx, by] = at(from)
-  const [tx, ty] = at(length)
+  const blade = new Layer({ edge: SABER.glow, soft: true })
+  const root = at(SWORD.emitter + 0.6)
+  const tip = at(SWORD.tip)
   for (
-    let y = Math.floor(Math.min(by, ty)) - 2;
-    y <= Math.max(by, ty) + 2;
+    let y = Math.floor(Math.min(root[1], tip[1])) - 2;
+    y <= Math.max(root[1], tip[1]) + 2;
     y++
   ) {
     for (
-      let x = Math.floor(Math.min(bx, tx)) - 2;
-      x <= Math.max(bx, tx) + 2;
+      let x = Math.floor(Math.min(root[0], tip[0])) - 2;
+      x <= Math.max(root[0], tip[0]) + 2;
       x++
     ) {
-      const k = (x - grip[0]) * dir[0] + (y - grip[1]) * dir[1]
-      const kk = Math.min(Math.max(k, from), length)
-      const d = Math.hypot(x - at(kk)[0], y - at(kk)[1])
-      if (d <= 0.5) blade.set(x, y, "Z")
-      else if (d <= 1.3) blade.set(x, y, "Y")
+      const d = distanceTo([root, tip], x, y)
+      if (d <= 0.55) blade.set(x, y, SABER.core)
+      else if (d <= 1.3) blade.set(x, y, SABER.edge)
     }
   }
-  return { hilt, blade, farHand: at(-4.5) }
+  return { hilt, blade, axis: [root, tip], lower: at(SWORD.lower) }
 }
 
-// Плечи и бёдра без наклона и дыхания
-const NEAR_SHOULDER = [22, 22]
-const FAR_SHOULDER = [11, 22]
-const FAR_HIP = [12, 33]
-const NEAR_HIP = [20, 33]
-const add = ([x, y], dx, dy) => [x + dx, y + dy]
+/** Расстояние от точки до отрезка */
+function distanceTo([a, b], x, y) {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+  const k = ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)
+  const [cx, cy] = mix(a, b, Math.min(1, Math.max(0, k)))
+  return Math.hypot(x - cx, y - cy)
+}
+
+const channels = (hex) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+const SABER_LIGHT = [70, 235, 95]
+/** Отсвет клинка на том, что рядом: ближе — ярче, светлые вещи отражают больше тёмных */
+function lit(color, distance) {
+  const power =
+    distance < 3 ? 0.42 : distance < 4.6 ? 0.26 : distance < 6.6 ? 0.12 : 0
+  if (!power) return color
+  const mixed = channels(color).map((v, i) =>
+    Math.min(
+      255,
+      v + (SABER_LIGHT[i] - v * 0.55) * power * (0.12 + (v / 255) * 0.88),
+    ),
+  )
+  return `#${mixed.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`
+}
+
+// ---------- позы ----------
+
+// Суставы в стойке. turn (0…1) разворачивает корпус боком: ближние и дальние сходятся
+const HIP = { near: [12.4, 35.5], far: [21, 35.5] }
+const SHOULDER = { near: [12.4, 27.8], far: [21.4, 27.2] }
+const TURN = {
+  hip: { near: 1.4, far: -2.7 },
+  shoulder: { near: 1.4, far: -1.4 },
+}
+
+/*
+ * Поля позы:
+ *   tag, ms            анимация и длительность кадра
+ *   turn               0 — стойка в три четверти, 1 — почти боком
+ *   body               сдвиг таза [x, y] от стойки
+ *   chest, head, hat   сдвиг груди от таза, головы от груди, шляпы от головы
+ *   tilt               наклон шляпы вперёд, градусы
+ *   face               таблица морды
+ *   saber              направление клинка, градусы: 0 — вперёд, 90 — вверх
+ *   grip               верхний кулак при хвате двумя руками; локти сгибаются сами
+ *   near, far          рука, если меч в одной ближней руке: углы плеча и предплечья от
+ *                      вертикали вниз, + вперёд
+ *   nearFoot, farFoot  щиколотка [x, y] и положение стопы из FEET
+ *   tail               конец шарфа, см. scarfTailPart
+ */
+const pose = (fields) => ({
+  turn: 0,
+  body: [0, 0],
+  chest: [0, 0],
+  head: [0, 0],
+  hat: [0, 0],
+  tilt: 3,
+  face: FACE,
+  ...fields,
+})
+const CYCLE = Math.PI * 2
+
+// Стойка: меч обеими руками перед животом, клинок наклонён вперёд на 52° от вертикали.
+// Дыхание: на вдохе грудь выше на 1 px, голова и меч запаздывают на кадр. Стопы стоят
+const IDLE_FRAMES = 12
+const idle = Array.from({ length: IDLE_FRAMES }, (_, i) => {
+  const inhale = i >= 3 && i < 9 ? -1 : 0
+  const late = i >= 4 && i < 10 ? -1 : 0
+  const blink = i === 8
+  return pose({
+    tag: "idle",
+    ms: blink ? 130 : 200,
+    chest: [0, inhale],
+    head: [0, late - inhale],
+    face: blink ? SHUT_FACE : FACE,
+    saber: 38,
+    grip: [29, 29.4 + late],
+    nearFoot: [9, 44, "flat"],
+    farFoot: [23, 44, "flat"],
+    tail: {
+      angle: 212 + 4 * Math.sin((i / IDLE_FRAMES) * CYCLE),
+      wave: (i / IDLE_FRAMES) * 2 * CYCLE,
+      amp: 1.5,
+      length: 11.7,
+    },
+  })
+})
+
+// Бег: стопа относительно бедра по кадрам, вторая нога — со сдвигом на полцикла.
+// На земле стопа уходит назад на 7 px за кадр: герой за 45 мс при 156 px/с сдвигается
+// ровно на столько же, и опорная стопа не скользит (RUN_ANIMATION_SPEED в Player.ts)
+const STRIDE = [
+  [7, 43, "heel"], // касание
+  [0, 44, "flat"], // опора
+  [-7, 42, "push"], // толчок
+  [-9.5, 39, "hang"], // полёт
+  [-7.2, 37.2, "back"], // пятка подтянута к бедру
+  [-1, 38, "hang"], // вынос
+  [5.4, 39.4, "flat"], // колено впереди
+  [8, 41, "heel"], // стопа идёт к земле
+]
+const run = STRIDE.map((_, i) => {
+  const step = (from, k) => {
+    const [dx, y, foot] = STRIDE[k % STRIDE.length]
+    return [from + dx, y, foot]
+  }
+  // 1 — ближняя нога впереди; руки машут навстречу ногам
+  const swing = Math.cos((i / STRIDE.length) * CYCLE)
+  const bob = [1, 1, 0, -1][i % 4]
+  return pose({
+    tag: "run",
+    ms: 45,
+    turn: 1,
+    body: [-1, bob],
+    chest: [2.7, 0],
+    head: [1, 0],
+    tilt: 5 + [0, 1, 0, -2][i % 4],
+    // меч в ближней руке отведён назад
+    saber: 166 + 3 * Math.sin((i / 4) * CYCLE),
+    near: [-38 - 9 * swing, -22 - 10 * swing],
+    far: [4 + 44 * swing, 70 + 42 * swing],
+    nearFoot: step(12.8, i),
+    farFoot: step(17.3, i + STRIDE.length / 2),
+    tail: {
+      angle: 172 + 5 * Math.sin((i / STRIDE.length) * CYCLE),
+      wave: (i / 4) * CYCLE,
+      amp: 1.6,
+      length: 12.6,
+    },
+  })
+})
 
 const POSES = [
-  // idle: стойка, меч обеими руками перед животом, клинок наклонён вперёд (52° от вертикали).
-  // Дыхание — лёгкое приседание: бёдра ниже на 1 px, колени уходят вперёд, стопы на месте
-  ...[0, 1].map((bob) => ({
-    tag: "idle",
-    ms: 450,
-    bob,
-    lean: 0,
-    twoHanded: true,
-    sword: { grip: [28, 29 + bob], angle: 38, length: 15 },
-    nearElbow: [24, 26 + bob],
-    farElbow: [18, 29 + bob],
-    farLeg: bob ? [FAR_HIP, [12.5, 38], [10, 42]] : [FAR_HIP, [10, 42]],
-    nearLeg: bob ? [NEAR_HIP, [22.5, 38], [22, 42]] : [NEAR_HIP, [22, 42]],
-  })),
-  // run: клинок в ближней руке опущен назад, дальняя рука работает
-  {
-    tag: "run",
-    ms: 90,
-    bob: 1,
-    lean: 1,
-    sword: { grip: [21, 32], angle: 196 },
-    nearElbow: [23, 28],
-    farElbow: [19, 26],
-    farHand: [24, 25],
-    farLeg: [FAR_HIP, [9, 39], [6, 41]],
-    nearLeg: [NEAR_HIP, [24, 42]],
-  },
-  {
-    tag: "run",
-    ms: 90,
-    bob: 0,
-    lean: 1,
-    sword: { grip: [22, 31], angle: 192 },
-    nearElbow: [24, 27],
-    farElbow: [16, 27],
-    farHand: [20, 29],
-    farLeg: [FAR_HIP, [15, 39], [12, 40]],
-    nearLeg: [NEAR_HIP, [19, 42]],
-  },
-  {
-    tag: "run",
-    ms: 90,
-    bob: 1,
-    lean: 1,
-    sword: { grip: [23, 32], angle: 200 },
-    nearElbow: [24, 28],
-    farElbow: [12, 27],
-    farHand: [8, 30],
-    farLeg: [FAR_HIP, [22, 42]],
-    nearLeg: [NEAR_HIP, [14, 39], [9, 41]],
-  },
-  {
-    tag: "run",
-    ms: 90,
-    bob: 0,
-    lean: 1,
-    sword: { grip: [22, 31], angle: 194 },
-    nearElbow: [24, 27],
-    farElbow: [15, 27],
-    farHand: [17, 31],
-    farLeg: [FAR_HIP, [13, 42]],
-    nearLeg: [NEAR_HIP, [21, 39], [17, 40]],
-  },
-  // jump: восходящий удар обеими руками, колени поджаты
-  {
+  ...idle,
+  ...run,
+  // Прыжок: толчок ближней ногой, затем колени поджаты; меч обеими руками идёт вверх
+  pose({
+    tag: "jump",
+    ms: 80,
+    turn: 0.6,
+    body: [0, -1],
+    chest: [1.5, 0],
+    head: [0.5, 0],
+    saber: 50,
+    grip: [29.5, 29],
+    nearFoot: [8.8, 43, "push"],
+    farFoot: [24, 41, "flat"],
+    tail: { angle: 215, wave: 0, amp: 1, length: 11.7 },
+  }),
+  pose({
     tag: "jump",
     ms: 100,
-    bob: 0,
-    lean: 0,
-    twoHanded: true,
-    sword: { grip: [26, 25], angle: 80, length: 15 },
-    nearElbow: [26, 23],
-    farElbow: [19, 27],
-    farLeg: [FAR_HIP, [15, 39], [11, 40]],
-    nearLeg: [NEAR_HIP, [24, 38], [21, 40]],
-  },
-  // fall: клинок в ближней руке, дальняя рука отведена назад для равновесия
-  {
+    turn: 0.6,
+    body: [0, -1],
+    chest: [1, 0],
+    hat: [0, 1],
+    saber: 62,
+    grip: [28.6, 28],
+    nearFoot: [8.8, 41.5, "hang"],
+    farFoot: [22.3, 41, "push"],
+    tail: { angle: 245, wave: 1, amp: 1, length: 11.7 },
+  }),
+  // Падение: меч занесён назад, дальняя рука впереди для равновесия, передняя нога тянется
+  // к земле. Встречный воздух приподнимает шляпу и конец шарфа
+  pose({
+    tag: "fall",
+    ms: 90,
+    turn: 0.6,
+    chest: [0.5, 0],
+    tilt: 1,
+    saber: 134,
+    near: [-50, -96],
+    far: [36, 96],
+    nearFoot: [9.7, 42.4, "hang"],
+    farFoot: [21.4, 42.8, "push"],
+    tail: { angle: 170, wave: 0, amp: 1.1, length: 11.7 },
+  }),
+  pose({
     tag: "fall",
     ms: 100,
-    bob: 0,
-    lean: 0,
-    sword: { grip: [26, 26], angle: 84, length: 15 },
-    nearElbow: [26, 22],
-    farElbow: [7, 22],
-    farHand: [4, 19],
-    farLeg: [FAR_HIP, [10, 40], [9, 42]],
-    nearLeg: [NEAR_HIP, [21, 40], [21, 41]],
-  },
-  // hurt: попадание отбрасывает героя назад — корпус откинут, глаза зажмурены, руки раскинуты:
-  // ближняя с мечом вперёд-вниз, дальняя отлетает назад; ноги врозь
-  {
+    turn: 0.6,
+    chest: [0.5, 0],
+    hat: [0, -1],
+    tilt: -1,
+    saber: 137,
+    near: [-68, -138],
+    far: [48, 122],
+    nearFoot: [8.4, 42, "hang"],
+    farFoot: [22.7, 43.6, "flat"],
+    tail: { angle: 135, wave: 1, amp: 1.1, length: 11.7 },
+  }),
+  // Попадание: корпус откинут, шляпу сбивает назад, передняя нога отрывается от земли.
+  // Потом герой оседает на согнутых ногах с опущенным мечом — в этой позе и остаётся
+  // побеждённый
+  pose({
+    tag: "hurt",
+    ms: 90,
+    chest: [-3, 0],
+    head: [-2, 0],
+    hat: [-1, -1],
+    tilt: -10,
+    face: SHUT_FACE,
+    saber: 15,
+    near: [42, 92],
+    far: [70, 145],
+    nearFoot: [8, 44, "flat"],
+    farFoot: [25.8, 41.5, "heel"],
+    tail: { angle: 200, wave: 0, amp: 1, length: 8 },
+  }),
+  pose({
     tag: "hurt",
     ms: 100,
-    bob: 0,
-    lean: -2,
-    face: HURT_FACE,
-    sword: { grip: [27, 30], angle: -25, length: 14 },
-    nearElbow: [25, 26],
-    farElbow: [7, 23],
-    farHand: [3, 20],
-    farLeg: [FAR_HIP, [8, 40], [5, 42]],
-    nearLeg: [NEAR_HIP, [24, 40], [26, 42]],
-  },
+    body: [0, 2],
+    chest: [-1, 0],
+    head: [-1, 1],
+    tilt: -4,
+    face: SHUT_FACE,
+    saber: -14,
+    near: [32, 62],
+    far: [30, 88],
+    nearFoot: [7, 44, "flat"],
+    farFoot: [25, 44, "flat"],
+    tail: { angle: 235, wave: 0.6, amp: 1, length: 10.8 },
+  }),
 ]
+
+// ---------- сборка ----------
+
+/** Расставляет руки и меч: при хвате двумя руками — от рукояти к плечам, иначе от плеч к мечу */
+function armsAndSword(p, chest) {
+  const shoulder = (side) =>
+    add(SHOULDER[side], [TURN.shoulder[side] * p.turn, 0], chest)
+  const near = shoulder("near")
+  const far = shoulder("far")
+  if (p.grip) {
+    const saber = sword(p.grip, 0, p.saber)
+    const bent = (from, hand) => joint(from, hand, ARM.upper, ARM.fore, -1)
+    return {
+      saber,
+      near: armParts("near", near, bent(near, saber.lower), saber.lower),
+      far: armParts("far", far, bent(far, p.grip), p.grip),
+    }
+  }
+  const free = (side, from) => {
+    const elbow = bone(from, p[side][0], ARM.upper)
+    const hand = bone(elbow, p[side][1], ARM.fore)
+    return { hand, parts: armParts(side, from, elbow, hand) }
+  }
+  const holding = free("near", near)
+  return {
+    saber: sword(holding.hand, SWORD.single, p.saber),
+    near: holding.parts,
+    far: free("far", far).parts,
+  }
+}
+
+function drawPose(p) {
+  const chest = add(p.body, p.chest)
+  const head = add(chest, p.head)
+  const hat = add(head, p.hat)
+  const hip = (side) => add(HIP[side], [TURN.hip[side] * p.turn, 0], p.body)
+  const { saber, near, far } = armsAndSword(p, chest)
+  const twoHanded = Boolean(p.grip)
+  // Сзади вперёд. Свободная дальняя рука целиком за корпусом, при хвате двумя руками её
+  // предплечье и кулак — перед ним. Рукоять между кулаками, клинок поверх всего
+  const { frame, clipped } = composite([
+    scarfTailPart(chest, p.tail),
+    ...(twoHanded ? [] : [far.forearm, far.fist]),
+    ...legParts("far", hip("far"), p.farFoot),
+    far.sleeve,
+    torsoPart(chest, p.body),
+    ...legParts("near", hip("near"), p.nearFoot),
+    beltPart(p.body),
+    scarfPart(chest),
+    headPart(head, p.face),
+    farEarPart(hat),
+    hatPart(hat, p.tilt),
+    nearEarPart(hat),
+    earSlitPart(hat),
+    ...(twoHanded ? [far.forearm] : []),
+    saber.hilt,
+    ...(twoHanded ? [far.fist] : []),
+    near.forearm,
+    near.fist,
+    near.sleeve,
+    saber.blade,
+  ])
+  return { frame, clipped, axis: saber.axis }
+}
 
 /** Лист кадров в одну строку и JSON в формате экспорта Aseprite (json-array, имена кадров "0", "1", …) */
 export function buildHero() {
   const img = new Img(FW * POSES.length, FH)
+  const bladeColors = new Set(Object.values(SABER))
   const clipped = []
   POSES.forEach((p, i) => {
-    const { bob, lean } = p
-    const saber = sword(p.sword.grip, p.sword.angle, p.sword.length)
-    // если дальняя рука не задана, она держит рукоять ниже ближней
-    const farHand = p.farHand ?? saber.farHand
-    // бёдра опускаются вместе с корпусом, стопы стоят: приседание — за счёт ног
-    const hips = (leg) => [add(leg[0], lean, bob), ...leg.slice(1)]
-    const { frame, clipped: out } = composite([
-      legPart(hips(p.farLeg), true),
-      legPart(hips(p.nearLeg), false),
-      // дальняя рука за торсом; при хвате двумя руками её предплечье с кулаком — поверх
-      armPart(add(FAR_SHOULDER, lean, bob), p.farElbow, farHand, true),
-      torsoPart(lean, bob),
-      earPart(lean, bob),
-      headPart(lean, bob, p.face),
-      hatPart(lean, bob),
-      ...(p.twoHanded ? [forearmPart(p.farElbow, farHand, true)] : []),
-      // рукоять поверх дальнего кулака: сквозь него виден металл, кулаки не сливаются
-      saber.hilt,
-      armPart(add(NEAR_SHOULDER, lean, bob), p.nearElbow, p.sword.grip, false),
-      // клинок перед рукавом: меч держат перед собой
-      saber.blade,
-    ])
-    if (out) clipped.push(`${p.tag} (кадр ${i})`)
-    for (const [key, c] of frame)
-      img.set((key % FW) + i * FW, Math.floor(key / FW), PAL[c])
+    const name = `${p.tag} (кадр ${i})`
+    let drawn
+    try {
+      drawn = drawPose(p)
+    } catch (error) {
+      throw new Error(`hero: ${name}: ${error.message}`, { cause: error })
+    }
+    if (drawn.clipped) clipped.push(name)
+    for (const [key, color] of drawn.frame) {
+      const x = key % FW
+      const y = Math.floor(key / FW)
+      img.set(
+        x + i * FW,
+        y,
+        bladeColors.has(color)
+          ? color
+          : lit(color, distanceTo(drawn.axis, x - OX, y)),
+      )
+    }
   })
   // обрезанный краем кадра клинок, его свечение или шляпа на глаз почти незаметны, поэтому сборка падает
   if (clipped.length)

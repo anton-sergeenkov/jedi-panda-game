@@ -247,14 +247,14 @@ export class Img {
  * Части кадра для генераторов персонажей (герой, враги). Каждая часть — свой слой Layer,
  * вокруг неё рисуется свой контур 1 px: так шляпа отделяется от морды, а рукав — от кимоно.
  * Координаты частей задаются для фигуры, сдвинутой в кадре width×height на ox.
- * Цвета в слоях — буквы палитры генератора
+ * Цвета в слоях — буквы палитры генератора или сразу цвета: их расшифровывает он сам
  */
 export function frameLayers(width, height, ox = 0) {
   class Layer {
     constructor({ edge = "o", soft = false } = {}) {
       this.px = new Map()
       this.clipped = false // часть не поместилась в кадр
-      this.edge = edge // цвет контура вокруг части
+      this.edge = edge // цвет контура вокруг части, null — без контура
       this.soft = soft // мягкий контур (свечение) ложится только на пустые пиксели
     }
 
@@ -363,7 +363,7 @@ export function frameLayers(width, height, ox = 0) {
     let clipped = parts.some((part) => part.clipped)
     for (const part of parts) {
       const outline = new Set()
-      for (const key of part.px.keys()) {
+      for (const key of part.edge === null ? [] : part.px.keys()) {
         const x = key % width
         const y = Math.floor(key / width)
         for (const [dx, dy] of [
