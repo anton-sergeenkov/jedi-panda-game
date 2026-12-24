@@ -10,7 +10,7 @@ import { debugInfo } from "./debugInfo"
  */
 export function createDevPanel(game: Phaser.Game): () => void {
   // Свёрнута, пока не нужна: развернуть — щелчок по заголовку
-  const pane = new Pane({ title: "Dev · ` — скрыть", expanded: false })
+  const pane = new Pane({ title: "Dev", expanded: false })
 
   const stats = {
     get fps() {
