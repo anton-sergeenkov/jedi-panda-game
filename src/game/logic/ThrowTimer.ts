@@ -11,11 +11,11 @@ export type ThrowStep = "windUp" | "release" | null
 /**
  * Когда противник кидает кинжал. Заметив героя, ждёт firstThrowDelayMs, затем замах
  * windUpMs и бросок; следующий замах — через случайную паузу cooldownMinMs…cooldownMaxMs.
- * Начатый замах доводится до броска, даже если герой уже скрылся.
+ * Если герой скрылся, начатый замах всё равно доводится до броска, а пауза продолжает идти.
  */
 export class ThrowTimer {
   private readonly random: () => number
-  /** Сколько ждать до замаха, пока герой на виду */
+  /** Сколько ещё ждать до замаха */
   private wait = 0
   /** Сколько осталось замаха; null — замаха нет */
   private windUpLeft: number | null = null
@@ -48,6 +48,8 @@ export class ThrowTimer {
 
     if (!targetVisible) {
       this.sawTarget = false
+      // Пауза идёт и без героя: иначе при новой встрече пришлось бы ждать её остаток
+      this.wait -= deltaMs
       return null
     }
     // Только что заметил: сразу не бросает, даже если пауза после прошлого броска прошла

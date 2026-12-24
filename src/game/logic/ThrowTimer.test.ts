@@ -57,4 +57,19 @@ describe("ThrowTimer", () => {
     run(timer, 5000, false)
     expect(run(timer, 500)[0]).toEqual({ at: 500, step: "windUp" })
   })
+
+  it("пауза после броска идёт и пока героя не видно", () => {
+    const timer = new ThrowTimer(() => 0)
+    run(timer, 800) // первый бросок, за ним пауза 1000 мс
+    run(timer, 5000, false)
+    // пауза давно прошла — ждёт столько же, сколько при первой встрече
+    expect(run(timer, 2000)[0]).toEqual({ at: 500, step: "windUp" })
+  })
+
+  it("если герой скрылся ненадолго, дожидается конца паузы", () => {
+    const timer = new ThrowTimer(() => 0)
+    run(timer, 800)
+    run(timer, 300, false)
+    expect(run(timer, 2000)[0]).toEqual({ at: 700, step: "windUp" })
+  })
 })

@@ -7,7 +7,10 @@ import { StateMachine } from "../logic/StateMachine"
 import type { InputActions } from "../systems/InputActions"
 import { healthTuning, playerTuning as tuning } from "../tuning"
 
-/** Совпадают с тегами анимаций в hero.aseprite */
+/**
+ * Совпадают с тегами анимаций в hero.aseprite. У jump и fall есть ещё runJump и runFall —
+ * то же самое в прыжке с разбега
+ */
 export type PlayerState = "idle" | "run" | "jump" | "fall" | "hurt"
 
 /**
@@ -35,6 +38,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private readonly fsm: StateMachine<PlayerState>
   /** Высота поверхности, на которой стоит герой; в прыжке — той, с которой он оторвался */
   private ground: number
+  /**
+   * true — меч позади, как в беге, false — впереди, как в стойке. В воздухе он остаётся там же,
+   * где был на земле: от этого зависит, какую анимацию играют jump и fall
+   */
+  private swordBehind = false
   /** Сколько мс ещё не слушается управления после попадания */
   private stunLeft = 0
   private flashLeft = 0
@@ -69,20 +77,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.fsm = new StateMachine<PlayerState>(
       {
         idle: {
-          enter: () => this.play({ key: "idle", repeat: -1 }),
+          enter: () => {
+            this.swordBehind = false
+            this.play({ key: "idle", repeat: -1 })
+          },
           update: () => {
             if (!grounded()) return airborne()
             if (this.actions.axisX() !== 0) return "run"
           },
         },
         run: {
-          // Темп шагов — под скорость бега, иначе стопы скользят по земле
-          enter: () =>
+          enter: () => {
+            this.swordBehind = true
+            // Темп шагов — под скорость бега, иначе стопы скользят по земле
             this.play({
               key: "run",
               repeat: -1,
               timeScale: tuning.runSpeed / RUN_ANIMATION_SPEED,
-            }),
+            })
+          },
           // Phaser переносит темп на следующую анимацию, поэтому возвращаем обычный
           exit: () => {
             this.anims.timeScale = 1
@@ -98,24 +111,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           },
         },
         jump: {
-          // Первый кадр поднимает меч перед лицом и нужен только в прыжке с места:
-          // на бегу меч уже за спиной
-          enter: (from) =>
-            this.play({ key: "jump", startFrame: from === "run" ? 1 : 0 }),
+          enter: () => this.play(this.swordBehind ? "runJump" : "jump"),
           update: () => {
             if (grounded()) return landed()
             if (this.body.velocity.y >= 0) return "fall"
           },
         },
         fall: {
-          enter: () => this.play("fall"),
+          enter: () => this.play(this.swordBehind ? "runFall" : "fall"),
           update: () => {
             if (grounded()) return landed()
+            // Прыгнул сразу после схода с края (coyote time)
+            if (this.body.velocity.y < 0) return "jump"
           },
         },
         // Отброшен попаданием. Побеждённый герой так и остаётся в этой позе
         hurt: {
-          enter: () => this.play("hurt"),
+          enter: () => {
+            this.swordBehind = false
+            this.play("hurt")
+          },
           update: () => {
             if (this.stunLeft > 0 || this.dead) return
             if (!grounded()) return airborne()

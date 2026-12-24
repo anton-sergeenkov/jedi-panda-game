@@ -20,7 +20,7 @@ const GROUND_Y = 19 * TILE
 const ROW_STEP = 7 * TILE
 const MAX_ROWS = 3
 /** В прыжке и падении персонаж приподнят над опорой, px */
-const LIFT = { jump: 20, fall: 20 }
+const LIFT = { jump: 20, fall: 20, runJump: 20, runFall: 20 }
 
 const script = resolve(process.argv[2])
 const generator = await import(pathToFileURL(script))
@@ -68,10 +68,15 @@ const { frameTags } = json.meta
 const run = frameTags.filter(({ name }) => name === "run").flatMap(framesOf)
 const others = frameTags.filter(({ name }) => name !== "run").flatMap(framesOf)
 
-// Ряды снизу вверх: бег по земле, остальные анимации — на мостках
+// Ряды снизу вверх: бег по земле, остальные анимации — на мостках. Если в один ряд они
+// не помещаются, прыжки и падения стоят отдельно
 const perRow = Math.floor(BG.width / w)
+const airborne = others.filter(({ lift }) => lift > 0)
+const standing = others.filter(({ lift }) => lift === 0)
+const groups =
+  others.length > perRow ? [run, airborne, standing] : [run, others]
 const rows = []
-for (const frames of [run, others])
+for (const frames of groups)
   for (let i = 0; i < frames.length; i += perRow)
     rows.push(frames.slice(i, i + perRow))
 if (rows.length > MAX_ROWS)

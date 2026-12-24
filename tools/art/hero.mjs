@@ -411,8 +411,8 @@ function legParts(side, hip, [x, y, step]) {
 
 const ARM = { upper: 9.4, fore: 10.2 }
 // Дальняя рука на картинке короче: она дальше от зрителя, а при хвате двумя руками ещё и
-// вытянута в его сторону
-const FAR_ARM = { free: 0.79, grip: 0.42 }
+// вытянута в его сторону. gripTurn — насколько она длиннее, когда корпус повёрнут боком (turn)
+const FAR_ARM = { free: 0.79, grip: 0.42, gripTurn: 0.2 }
 // Наруч: зелёный между золотыми ободьями. Начало и конец — в долях от локтя до кулака
 const BRACER = [
   { from: 0.02, to: 0.2, radii: [3.7, 3.6], material: GOLD },
@@ -571,7 +571,6 @@ const TURN = {
  *   saber              направление клинка, градусы: 0 — вперёд, 90 — вверх
  *   grip               верхний кулак при хвате двумя руками; локти сгибаются сами
  *   hand               кулак с мечом, если меч в одной ближней руке; локоть сгибается сам
- *   raised             меч за плечом: локоть этой руки смотрит вниз, а не назад
  *   far                свободная дальняя рука: углы плеча и предплечья от вертикали вниз,
  *                      + вперёд
  *   nearFoot, farFoot  щиколотка [x, y] и положение лапы из PAWS
@@ -660,87 +659,127 @@ const run = STRIDE.map((_, i) => {
   })
 })
 
+// В воздухе меч остаётся там же, где был на земле, и не поднимается выше пояса. Поэтому прыжка
+// два: с места (jump, fall) меч впереди, в двух руках, с разбега (runJump, runFall) — позади,
+// у бедра. Какой нужен, выбирает Player.ts. Клинок запаздывает за телом: на взлёте уходит вниз,
+// в падении возвращается. После толчка ноги и полотнища у обоих прыжков одинаковые
+const AIR = {
+  // колени поджаты
+  tuck: {
+    nearFoot: [8.8, 41.5, "hang"],
+    farFoot: [22.3, 41, "push"],
+    cloth: { angle: 258, back: 232, wave: 1 },
+  },
+  // ноги разгибаются, встречный воздух приподнимает полотнища
+  drop: {
+    nearFoot: [9.7, 42.4, "hang"],
+    farFoot: [21.4, 42.8, "push"],
+    cloth: { angle: 228, back: 206, wave: 0 },
+  },
+  // передняя нога тянется к земле
+  reach: {
+    nearFoot: [8.4, 42, "hang"],
+    farFoot: [22.7, 43.6, "flat"],
+    cloth: { angle: 214, back: 188, wave: 1 },
+  },
+}
+
 const POSES = [
   ...idle,
   ...run,
-  // Прыжок: меч идёт вверх вместе с толчком ног и остаётся над плечом до приземления.
-  // Первый кадр — только для прыжка с места: меч впереди, в двух руках, и поднимается перед
-  // лицом. На бегу меч уже за спиной, и игра начинает со второго кадра (jump в Player.ts)
+  // Прыжок с места: толчок ближней ногой. Последний кадр держится до верхней точки,
+  // последний кадр падения — до приземления
   pose({
     tag: "jump",
     ms: 50,
-    turn: 0.4,
+    turn: 0.3,
     body: [0, -1],
-    chest: [1, 0],
-    head: [0.5, 0],
-    saber: 86,
-    grip: [28.6, 24.3],
+    chest: [0.8, 0],
+    head: [0.4, 0],
+    saber: 8,
+    grip: [28.6, 31],
     nearFoot: [9, 43.4, "push"],
     farFoot: [23.6, 42.4, "flat"],
     cloth: { angle: 262, wave: 0.4 },
   }),
-  // толчок ближней ногой, меч уходит за плечо, дальняя рука взмахивает вперёд
   pose({
+    ...AIR.tuck,
     tag: "jump",
-    ms: 50,
-    turn: 0.6,
+    ms: 100,
+    turn: 0.4,
     body: [0, -1],
-    chest: [1.5, 0],
-    head: [0.5, 0],
+    chest: [0.8, 0],
+    saber: -24,
+    grip: [27.6, 32.4],
+  }),
+  pose({
+    ...AIR.drop,
+    tag: "fall",
+    ms: 90,
+    turn: 0.4,
+    chest: [0.5, 0],
+    saber: -10,
+    grip: [27.8, 32],
+  }),
+  pose({
+    ...AIR.reach,
+    tag: "fall",
+    ms: 100,
+    turn: 0.4,
+    chest: [0.5, 0],
+    saber: 4,
+    grip: [28.2, 31.4],
+  }),
+  // Прыжок с разбега: корпус ещё наклонён, как в беге, дальняя рука взмахивает вперёд
+  // и остаётся там для равновесия
+  pose({
+    tag: "runJump",
+    ms: 50,
+    turn: 0.8,
+    body: [0, -1],
+    chest: [1.8, 0],
+    head: [0.7, 0],
     beard: -1,
-    saber: 116,
-    hand: [2.3, 27.6],
-    raised: true,
+    saber: 184,
+    hand: [6.6, 37.4],
     far: [62, 118],
     nearFoot: [8.8, 43, "push"],
     farFoot: [24, 41, "flat"],
     cloth: { angle: 250, back: 218, wave: 0 },
   }),
-  // колени поджаты; кадр держится до верхней точки
   pose({
-    tag: "jump",
+    ...AIR.tuck,
+    tag: "runJump",
     ms: 100,
     turn: 0.6,
     body: [0, -1],
     chest: [1, 0],
     beard: -1,
-    saber: 138,
-    hand: [4.8, 19.5],
-    raised: true,
+    saber: 202,
+    hand: [5.4, 35],
     far: [50, 100],
-    nearFoot: [8.8, 41.5, "hang"],
-    farFoot: [22.3, 41, "push"],
-    cloth: { angle: 258, back: 232, wave: 1 },
   }),
-  // Падение: меч по-прежнему над плечом, дальняя рука впереди для равновесия, передняя нога
-  // тянется к земле. Встречный воздух приподнимает полотнища
   pose({
-    tag: "fall",
+    ...AIR.drop,
+    tag: "runFall",
     ms: 90,
     turn: 0.6,
     chest: [0.5, 0],
     beard: -1,
-    saber: 133,
-    hand: [3.36, 21.9],
-    raised: true,
+    saber: 188,
+    hand: [4.8, 34.6],
     far: [44, 104],
-    nearFoot: [9.7, 42.4, "hang"],
-    farFoot: [21.4, 42.8, "push"],
-    cloth: { angle: 228, back: 206, wave: 0 },
   }),
   pose({
-    tag: "fall",
+    ...AIR.reach,
+    tag: "runFall",
     ms: 100,
     turn: 0.6,
     chest: [0.5, 0],
     beard: -1,
-    saber: 128,
-    hand: [2.8, 23],
-    raised: true,
+    saber: 176,
+    hand: [5, 35.6],
     far: [48, 122],
-    nearFoot: [8.4, 42, "hang"],
-    farFoot: [22.7, 43.6, "flat"],
-    cloth: { angle: 214, back: 188, wave: 1 },
   }),
   // Попадание: корпус откинут, пасть оскалена, передняя нога отрывается от земли. Потом герой
   // оседает на согнутых ногах с опущенным мечом — в этой позе и остаётся побеждённый
@@ -793,14 +832,13 @@ function armsAndSword(p, chest) {
 
   const hand = p.grip ? saber.lower : p.hand
   const near = lean(shoulder("near"), hand)
-  const elbow = joint(near, hand, ARM.upper, ARM.fore, p.raised ? 1 : -1)
+  const elbow = joint(near, hand, ARM.upper, ARM.fore, -1)
 
   const far = shoulder("far")
-  const k = p.grip ? FAR_ARM.grip : FAR_ARM.free
-  // Хват двумя руками: в стойке локоть отведён наружу, и рука не закрывает грудь с бородой;
-  // когда корпус повёрнут боком, локоть смотрит вниз
+  const k = p.grip ? FAR_ARM.grip + FAR_ARM.gripTurn * p.turn : FAR_ARM.free
+  // При хвате двумя руками локоть отведён наружу: так рука не закрывает грудь с бородой
   const farElbow = p.grip
-    ? joint(far, p.grip, ARM.upper * k, ARM.fore * k, p.turn ? -1 : 1)
+    ? joint(far, p.grip, ARM.upper * k, ARM.fore * k, 1)
     : bone(far, p.far[0], ARM.upper * k)
   const farHand = p.grip ?? bone(farElbow, p.far[1], ARM.fore * k)
   return {
