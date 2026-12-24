@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { pixelZoom } from "./pixelZoom"
+import { menuPixel, pixelZoom } from "./pixelZoom"
 
 const zoom = (width: number, height: number, dpr = 1) =>
   pixelZoom(width, height, dpr, 640, 360)
@@ -26,5 +26,23 @@ describe("pixelZoom", () => {
 
   it("погрешность float не уменьшает множитель", () => {
     expect(zoom(1536, 864, 1.25)).toBe(2.4)
+  })
+})
+
+describe("menuPixel", () => {
+  it("совпадает с пикселем игры", () => {
+    expect(menuPixel(2, 1)).toBe(2)
+    expect(menuPixel(2.5, 2)).toBe(2.5)
+    expect(menuPixel(3, 1)).toBe(3)
+  })
+
+  it("в маленьком окне не мельче 2, на большом экране не крупнее 3", () => {
+    expect(menuPixel(1, 1)).toBe(2)
+    expect(menuPixel(6, 1)).toBe(3)
+  })
+
+  it("остаётся целым числом физических пикселей", () => {
+    // 2 × 1.25 = 2.5 физических пикселя → 3
+    expect(menuPixel(0.8, 1.25)).toBe(2.4)
   })
 })

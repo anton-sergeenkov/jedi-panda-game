@@ -1,3 +1,16 @@
+/* Пиксельный шрифт игры, собирает tools/art/font.mjs */
+@font-face {
+  font-family: "Panda Text";
+  src: url("/assets/ui/font-text.ttf") format("truetype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Panda Title";
+  src: url("/assets/ui/font-title.ttf") format("truetype");
+  font-display: block;
+}
+
 html,
 body,
 #root {

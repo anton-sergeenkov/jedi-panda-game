@@ -38,6 +38,8 @@ export class Preload extends Phaser.Scene {
       frameWidth: HEART.width,
       frameHeight: HEART.height,
     })
+    for (const font of [ASSETS.fontText, ASSETS.fontTitle])
+      this.load.bitmapFont(font, `ui/${font}.png`, `ui/${font}.xml`)
     this.load.image(ASSETS.tileset, "tilesets/temple.png")
     this.load.tilemapTiledJSON(ASSETS.level01, "maps/level-01.tmj")
     this.load.image(ASSETS.bgSky, "backgrounds/sky.png")

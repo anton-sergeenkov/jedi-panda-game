@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { quitToMenu, resumeLevel } from "../gameBridge"
-import styles from "./Menu.module.css"
+import { MenuButton, MenuWindow } from "./Menu"
 
 export function PauseMenu() {
   // Esc снимает с паузы так же, как ставит
@@ -13,19 +13,13 @@ export function PauseMenu() {
   }, [])
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.panel}>
-        <h2 className={styles.title}>Пауза</h2>
-        <button className={styles.button} onClick={resumeLevel} autoFocus>
-          Продолжить
-        </button>
-        <button
-          className={`${styles.button} ${styles.secondary}`}
-          onClick={quitToMenu}
-        >
-          В главное меню
-        </button>
-      </div>
-    </div>
+    <MenuWindow title="Пауза" dim={false}>
+      <MenuButton onClick={resumeLevel} autoFocus>
+        Продолжить
+      </MenuButton>
+      <MenuButton onClick={quitToMenu} secondary>
+        В главное меню
+      </MenuButton>
+    </MenuWindow>
   )
 }

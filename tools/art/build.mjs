@@ -1,5 +1,6 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, разбойник, тайлсет, фоны, HUD, логотип и иконки сайта
+//   npm run art                      — герой, разбойник, тайлсет, фоны, HUD, шрифт, окна меню,
+//                                      логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
 //   npm run art -- --preview <папка> — ещё и увеличенные превью для проверки
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
@@ -7,11 +8,13 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildBackgrounds } from "./backgrounds.mjs"
 import { buildBandit, buildDagger } from "./bandit.mjs"
+import { buildFonts } from "./font.mjs"
 import { buildHero } from "./hero.mjs"
 import { buildHealthIcons } from "./hud.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
 import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
+import { buildMenuCrest, buildMenuCursor, buildMenuFrame } from "./menu.mjs"
 import { buildTileset } from "./tileset.mjs"
 
 const args = process.argv.slice(2)
@@ -21,9 +24,9 @@ const publicDir = join(dirname(fileURLToPath(import.meta.url)), "../../public")
 
 /** Пути — относительно public/ */
 const saved = []
-function writeText(path, text) {
+function writeFile(path, data) {
   mkdirSync(dirname(join(publicDir, path)), { recursive: true })
-  writeFileSync(join(publicDir, path), text)
+  writeFileSync(join(publicDir, path), data)
   saved.push(path)
 }
 function savePng(path, img, previewScale = 0) {
@@ -38,18 +41,18 @@ function savePng(path, img, previewScale = 0) {
 
 const hero = buildHero()
 savePng("assets/sprites/hero.png", hero.img, 8)
-writeText("assets/sprites/hero.json", JSON.stringify(hero.json, null, 1) + "\n")
+writeFile("assets/sprites/hero.json", JSON.stringify(hero.json, null, 1) + "\n")
 
 const bandit = buildBandit()
 savePng("assets/sprites/bandit.png", bandit.img, 8)
-writeText(
+writeFile(
   "assets/sprites/bandit.json",
   JSON.stringify(bandit.json, null, 1) + "\n",
 )
 savePng("assets/sprites/dagger.png", buildDagger(), 8)
 
 savePng("assets/tilesets/temple.png", buildTileset(), 5)
-writeText(
+writeFile(
   "assets/tilesets/temple.tsj",
   JSON.stringify(
     {
@@ -70,6 +73,17 @@ for (const [name, img] of Object.entries(buildBackgrounds()))
 
 savePng("assets/ui/health.png", buildHealthIcons(), 8)
 
+// Шрифт: атлас с разметкой — для Phaser, ttf — для меню React
+for (const [name, font] of Object.entries(buildFonts())) {
+  savePng(`assets/ui/font-${name}.png`, font.img, 3)
+  writeFile(`assets/ui/font-${name}.xml`, font.xml)
+  writeFile(`assets/ui/font-${name}.ttf`, font.ttf)
+}
+
+savePng("assets/ui/menu-frame.png", buildMenuFrame(), 8)
+savePng("assets/ui/menu-crest.png", buildMenuCrest(), 8)
+savePng("assets/ui/menu-cursor.png", buildMenuCursor(), 8)
+
 // Логотип для меню; иконки сайта лежат в корне public/, рядом с index.html
 savePng("assets/ui/logo.png", buildLogo(), 6)
 // Иконка нарисована на сетке 16 и увеличена ровно вдвое: на Retina вкладка покажет её
@@ -78,6 +92,6 @@ savePng("favicon.png", enlarge(buildIcon(), 2), 10)
 savePng("apple-touch-icon.png", buildTouchIcon())
 
 if (args.includes("level"))
-  writeText("assets/maps/level-01.tmj", stringifyMap(buildLevel01()))
+  writeFile("assets/maps/level-01.tmj", stringifyMap(buildLevel01()))
 
 console.log(saved.map((path) => `public/${path}`).join("\n"))

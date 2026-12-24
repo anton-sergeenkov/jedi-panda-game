@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { startLevel } from "../gameBridge"
+import { MenuButton, MenuWindow } from "./Menu"
 import styles from "./Menu.module.css"
 
 /**
@@ -21,34 +22,39 @@ export function MainMenu({ ready }: { ready: boolean }) {
   }, [ready])
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.panel}>
-        <h1 className={styles.brand}>
-          <img
-            className={styles.logo}
-            src={LOGO.src}
-            width={LOGO.width}
-            height={LOGO.height}
-            alt="Jedi Panda"
-          />
-        </h1>
-        <button
-          ref={playRef}
-          className={styles.button}
-          onClick={startLevel}
-          disabled={!ready}
-        >
-          {ready ? "Играть" : "Загрузка…"}
-        </button>
-        <dl className={styles.controls}>
-          <dt>← → / A D</dt>
-          <dd>бег</dd>
-          <dt>Space / Z</dt>
-          <dd>прыжок</dd>
-          <dt>Esc</dt>
-          <dd>пауза</dd>
-        </dl>
-      </div>
-    </div>
+    <MenuWindow>
+      <h1 className={styles.brand}>
+        <img
+          className={styles.logo}
+          src={LOGO.src}
+          width={LOGO.width}
+          height={LOGO.height}
+          alt="Jedi Panda"
+        />
+      </h1>
+      <MenuButton ref={playRef} onClick={startLevel} disabled={!ready}>
+        {ready ? "Играть" : "Загрузка…"}
+      </MenuButton>
+      <dl className={styles.controls}>
+        <dt>
+          <kbd>←</kbd>
+          <kbd>→</kbd>
+          <span>/</span>
+          <kbd>A</kbd>
+          <kbd>D</kbd>
+        </dt>
+        <dd>бег</dd>
+        <dt>
+          <kbd>Space</kbd>
+          <span>/</span>
+          <kbd>Z</kbd>
+        </dt>
+        <dd>прыжок</dd>
+        <dt>
+          <kbd>Esc</kbd>
+        </dt>
+        <dd>пауза</dd>
+      </dl>
+    </MenuWindow>
   )
 }

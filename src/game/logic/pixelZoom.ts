@@ -21,3 +21,13 @@ export function pixelZoom(
   const devicePixels = Math.max(1, Math.floor(fit + 1e-6))
   return devicePixels / devicePixelRatio
 }
+
+/**
+ * Сколько CSS-пикселей в одном пикселе окон меню при масштабе игры zoom. Обычно как в игре,
+ * но в маленьком окне меню остаётся читаемым, а на огромном экране не раздувается.
+ * Как и у игры, это целое число физических пикселей
+ */
+export function menuPixel(zoom: number, devicePixelRatio: number): number {
+  const pixel = Math.min(3, Math.max(2, zoom))
+  return Math.round(pixel * devicePixelRatio) / devicePixelRatio
+}

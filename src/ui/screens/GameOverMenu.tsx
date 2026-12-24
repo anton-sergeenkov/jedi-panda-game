@@ -1,22 +1,16 @@
 import { quitToMenu, restartLevel } from "../gameBridge"
-import styles from "./Menu.module.css"
+import { MenuButton, MenuWindow } from "./Menu"
 
 /** Экран поражения: герой потерял последнее сердце */
 export function GameOverMenu() {
   return (
-    <div className={styles.overlay}>
-      <div className={styles.panel}>
-        <h2 className={styles.title}>Поражение</h2>
-        <button className={styles.button} onClick={restartLevel} autoFocus>
-          Заново
-        </button>
-        <button
-          className={`${styles.button} ${styles.secondary}`}
-          onClick={quitToMenu}
-        >
-          В главное меню
-        </button>
-      </div>
-    </div>
+    <MenuWindow title="Поражение">
+      <MenuButton onClick={restartLevel} autoFocus>
+        Заново
+      </MenuButton>
+      <MenuButton onClick={quitToMenu} secondary>
+        В главное меню
+      </MenuButton>
+    </MenuWindow>
   )
 }

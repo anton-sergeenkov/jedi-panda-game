@@ -22,6 +22,8 @@ export const ASSETS = {
   bandit: "bandit",
   dagger: "dagger",
   health: "health",
+  fontText: "font-text",
+  fontTitle: "font-title",
   tileset: "tileset-temple",
   level01: "level-01",
   bgSky: "bg-sky",
