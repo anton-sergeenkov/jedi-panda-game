@@ -1,7 +1,7 @@
 import type Phaser from "phaser"
 import { ASSETS } from "../constants"
 
-/** Имена в карте Tiled, на которые опирается код. Правила — в @docs/art-pipeline.md */
+/** Имена в карте Tiled, на которые опирается код. Правила — в @notes/art-pipeline.md */
 export const MAP = {
   tileset: "temple",
   decorBackLayer: "decor-back",

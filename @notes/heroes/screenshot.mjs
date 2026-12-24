@@ -1,12 +1,18 @@
 // Скрин версии персонажа: его кадры на фоне уровня 1 — те же картинки и тот же масштаб, что в игре.
 // Персонажа рисует скрипт из папки версии, фон и опоры — нынешние генераторы из tools/art/.
-//   node @heroes/screenshot.mjs @heroes/panda/v2/hero.mjs
+//   node @notes/heroes/screenshot.mjs @notes/heroes/panda/v2/hero.mjs
 // Сохраняет screenshot.png рядом со скриптом версии
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { BG, buildBackgrounds } from "../tools/art/backgrounds.mjs"
-import { Img, enlarge } from "../tools/art/lib.mjs"
-import { COLUMNS, N, TILE, TILES, buildTileset } from "../tools/art/tileset.mjs"
+import { BG, buildBackgrounds } from "../../tools/art/backgrounds.mjs"
+import { Img, enlarge } from "../../tools/art/lib.mjs"
+import {
+  COLUMNS,
+  N,
+  TILE,
+  TILES,
+  buildTileset,
+} from "../../tools/art/tileset.mjs"
 
 const SCALE = 3
 /** Земля — на той же высоте, что в начале уровня; ряды выше стоят на мостках */
