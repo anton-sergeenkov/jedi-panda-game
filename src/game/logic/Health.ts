@@ -1,5 +1,5 @@
 /**
- * Здоровье: сколько попаданий ещё выдержит герой. После попадания — короткая
+ * Здоровье: сколько сердец осталось у героя. После потери сердца — короткая
  * неуязвимость: герой успевает прийти в себя, а удары, пришедшие почти одновременно,
  * не снимают всё здоровье разом.
  */
@@ -29,9 +29,15 @@ export class Health {
   /** Попадание. Возвращает true, если оно засчитано: герой жив и не неуязвим */
   hit(invulnerableMs: number): boolean {
     if (this.dead || this.invulnerableLeft > 0) return false
+    this.lose(invulnerableMs)
+    return true
+  }
+
+  /** Потерять сердце в любом случае, даже неуязвимым: так ранит падение в пропасть */
+  lose(invulnerableMs: number): void {
+    if (this.dead) return
     this.value -= 1
     this.invulnerableLeft = this.dead ? 0 : invulnerableMs
-    return true
   }
 
   update(deltaMs: number): void {

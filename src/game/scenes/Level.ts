@@ -8,9 +8,9 @@ import { EventBus } from "../EventBus"
 import { InputActions } from "../systems/InputActions"
 import { createLevelMap, MAP } from "../systems/levelMap"
 import { DUSK_LAYERS, Parallax } from "../systems/Parallax"
-import { banditTuning, playerTuning } from "../tuning"
+import { banditTuning, healthTuning, playerTuning } from "../tuning"
 
-/** Насколько ниже карты должен упасть герой, чтобы вернуться на старт */
+/** Насколько ниже карты должен упасть герой, чтобы потерять сердце и вернуться на старт */
 const FALL_LIMIT = 64
 
 /** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
@@ -159,7 +159,7 @@ export class Level extends Phaser.Scene {
       !this.failed &&
       this.player.y > this.physics.world.bounds.height + FALL_LIMIT
     ) {
-      this.player.respawn(this.spawn.x, this.spawn.y)
+      this.fallIntoPit()
     }
 
     debugInfo.playerState = this.player.currentState
@@ -176,12 +176,27 @@ export class Level extends Phaser.Scene {
   /** Попадание кинжалом по герою. Возвращает true, если засчитано */
   private hitPlayer(fromX: number): boolean {
     if (this.failed || !this.player.hurt(fromX)) return false
-    this.registry.set(REGISTRY.health, this.player.health.current)
-    if (this.player.dead) this.fail()
+    this.healthLost()
     return true
   }
 
-  /** Здоровье кончилось: героя отбрасывает, затем игра замирает и интерфейс показывает поражение */
+  /**
+   * Герой упал в пропасть: минус сердце и возврат на старт, с последним сердцем — поражение.
+   * Неуязвимость после попадания от пропасти не спасает
+   */
+  private fallIntoPit(): void {
+    this.player.health.lose(healthTuning.invulnerableMs)
+    this.healthLost()
+    if (!this.failed) this.player.respawn(this.spawn.x, this.spawn.y)
+  }
+
+  /** Герой потерял сердце: показать в HUD, а если оно последнее — поражение */
+  private healthLost(): void {
+    this.registry.set(REGISTRY.health, this.player.health.current)
+    if (this.player.dead) this.fail()
+  }
+
+  /** Здоровье кончилось: через мгновение игра замирает и интерфейс показывает поражение */
   private fail(): void {
     this.failed = true
     this.cameras.main.shake(200, 0.004)

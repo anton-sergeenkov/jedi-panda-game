@@ -45,4 +45,20 @@ describe("Health", () => {
     expect(health.hit(INVULNERABLE_MS)).toBe(false)
     expect(health.current).toBe(0)
   })
+
+  it("пропасть снимает сердце даже во время неуязвимости и продлевает её", () => {
+    health.hit(INVULNERABLE_MS)
+    health.update(INVULNERABLE_MS - 1)
+    health.lose(INVULNERABLE_MS)
+    expect(health.current).toBe(1)
+    expect(health.invulnerableMs).toBe(INVULNERABLE_MS)
+    expect(health.hit(INVULNERABLE_MS)).toBe(false)
+  })
+
+  it("пропасть с последним сердцем — поражение, ниже нуля здоровье не падает", () => {
+    for (let i = 0; i < 4; i++) health.lose(INVULNERABLE_MS)
+    expect(health.current).toBe(0)
+    expect(health.dead).toBe(true)
+    expect(health.invulnerableMs).toBe(0)
+  })
 })
