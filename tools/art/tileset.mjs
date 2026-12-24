@@ -19,9 +19,12 @@ import {
 
 export const TILE = 16
 export const COLUMNS = 8
-export const ROWS = 13
+export const ROWS = 15
 
 const at = (col, row) => row * COLUMNS + col
+
+/** Знамя колышется на ветру: кадры одного цикла и длительность каждого, мс */
+const BANNER_WAVE = { frames: 8, ms: 110 }
 
 /**
  * Номера тайлов (с нуля; в карте Tiled к ним прибавляется firstgid = 1).
@@ -48,6 +51,8 @@ export const TILES = {
   sword: at(7, 6),
   bamboo: { top: at(0, 7), middle: at(0, 8), leafy: at(0, 12), base: at(0, 9) },
   banner: [at(1, 7), at(1, 8), at(1, 9)],
+  /** Кадры знамени: колонка — кадр. Движутся два верхних тайла, основание неподвижно */
+  bannerWave: (frame) => [at(frame, 13), at(frame, 14)],
   lantern: [at(0, 10), at(0, 11)],
   grave: [at(1, 10), at(1, 11)],
   torii: { col: 2, row: 7, width: 6, height: 5 },
@@ -59,11 +64,20 @@ export const E = 2
 export const S = 4
 export const W = 8
 
-/** Свойства тайлов для Tiled: сквозь мостки можно запрыгнуть снизу */
-export const TILE_PROPERTIES = Object.values(TILES.plank).map((id) => ({
-  id,
-  properties: [{ name: "oneWay", type: "bool", value: true }],
-}))
+/** Данные тайлов для Tiled: сквозь мостки можно запрыгнуть снизу, знамя анимировано */
+export const TILE_DATA = [
+  ...Object.values(TILES.plank).map((id) => ({
+    id,
+    properties: [{ name: "oneWay", type: "bool", value: true }],
+  })),
+  ...TILES.bannerWave(0).map((_, part) => ({
+    id: TILES.banner[part],
+    animation: Array.from({ length: BANNER_WAVE.frames }, (_, frame) => ({
+      duration: BANNER_WAVE.ms,
+      tileid: TILES.bannerWave(frame)[part],
+    })),
+  })),
+]
 
 /** Рисует ASCII-штамп; wrap — с переносом через край тайла (для бесшовной текстуры) */
 function stamp(img, rows, ox, oy, legend, wrap = false) {
@@ -551,24 +565,43 @@ function bambooBase() {
   return t
 }
 
-/** Знамя нобори 16×48: шест, перекладина, полотнище с гербом-лапой, рваный низ */
-function bannerSprite() {
+/**
+ * Знамя нобори 16×48: шест, перекладина, полотнище с гербом-лапой, рваный низ. Ткань закреплена
+ * у шеста и перекладины, по ней наискось к свободному углу бежит волна: свободный край ходит
+ * на 1 px, складки — свет и тень — движутся вместе с волной. frame — кадр цикла
+ */
+function bannerSprite(frame) {
   const t = new Img(TILE, TILE * 3)
   for (let y = 2; y <= 44; y++) t.set(3, y, WOOD.base).set(4, y, WOOD.light)
   t.disc(3.5, 1.5, 1.2, GOLD.base)
   for (let x = 3; x <= 13; x++) t.set(x, 3, WOOD.base)
-  const ragged = [26, 28, 25, 27, 29, 26, 24, 27, 28]
-  for (let x = 5; x <= 13; x++) {
-    for (let y = 4; y <= ragged[x - 5]; y++) {
-      let color = RED.base
-      if (x === 13 || (x === 9 && y % 5 !== 0)) color = RED.light
-      if (x === 5 || x === 6) color = RED.dark
+
+  const wave = (x, y) =>
+    Math.sin(
+      ((x - 5) / 11 + (y - 4) / 17 - frame / BANNER_WAVE.frames) * Math.PI * 2,
+    )
+  /** Насколько ткань здесь свободна: 0 — у шеста и перекладины, 1 — у дальнего нижнего угла */
+  const loose = (x, y) => Math.min(1, (y - 4) / 7) * Math.min(1, (x - 4) / 7)
+  const ragged = [26, 28, 25, 27, 29, 26, 24, 27, 28, 26]
+  for (let y = 4; y <= 30; y++) {
+    const edge = 13 + Math.round(wave(13, y) * loose(13, y))
+    for (let x = 5; x <= edge; x++) {
+      const bottom = ragged[x - 5] + Math.round(wave(x, 27) * loose(x, 27))
+      if (y > bottom) continue
+      const fold = wave(x + 2, y) * (0.35 + 0.65 * loose(x, y))
+      let color = fold > 0.45 ? RED.light : fold < -0.5 ? RED.dark : RED.base
+      if (x === 5) color = RED.dark // тень от шеста
+      if (x === edge && color === RED.base) color = RED.light // кромка на свету
       t.set(x, y, color)
     }
   }
-  // герб: белый круг и чёрная лапа
-  t.disc(9, 12, 3.4, BONE.base)
-  stamp(t, ["o.o.o", ".....", ".ooo.", ".ooo."], 7, 10, { o: INK })
+  // герб: белый круг и чёрная лапа. Идёт за краем полотнища, в складке темнеет
+  const [cx, cy] = [wave(13, 12) > 0.5 ? 10 : 9, 12]
+  for (let y = cy - 3; y <= cy + 3; y++)
+    for (let x = cx - 3; x <= cx + 3; x++)
+      if (Math.hypot(x - cx, y - cy) <= 3.4)
+        t.set(x, y, wave(x + 2, y) < -0.6 ? BONE.shade : BONE.base)
+  stamp(t, ["o.o.o", ".....", ".ooo.", ".ooo."], cx - 2, cy - 2, { o: INK })
   // камень-утяжелитель у основания
   stamp(t, ["..dddd..", ".dbbbbd.", "dbllllbd", "dbbbbbbd"], 0, 44, {
     d: STONE.dark,
@@ -830,7 +863,14 @@ export function buildTileset() {
   put(TILES.bamboo.middle, bambooMiddle(false))
   put(TILES.bamboo.leafy, bambooMiddle(true))
   put(TILES.bamboo.base, bambooBase())
-  putSprite(1, 7, bannerSprite())
+  putSprite(1, 7, bannerSprite(0))
+  for (let frame = 0; frame < BANNER_WAVE.frames; frame++)
+    sheet.blit(bannerSprite(frame), frame * TILE, 13 * TILE, {
+      sx: 0,
+      sy: 0,
+      w: TILE,
+      h: TILE * 2,
+    })
   putSprite(0, 10, lanternSprite())
   putSprite(1, 10, graveSprite())
   putSprite(TILES.torii.col, TILES.torii.row, toriiSprite())

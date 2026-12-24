@@ -176,10 +176,10 @@
    "name": "temple",
    "image": "../tilesets/temple.png",
    "imagewidth": 128,
-   "imageheight": 208,
+   "imageheight": 240,
    "tilewidth": 16,
    "tileheight": 16,
-   "tilecount": 104,
+   "tilecount": 120,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -221,6 +221,80 @@
        "name": "oneWay",
        "type": "bool",
        "value": true
+      }
+     ]
+    },
+    {
+     "id": 57,
+     "animation": [
+      {
+       "duration": 110,
+       "tileid": 104
+      },
+      {
+       "duration": 110,
+       "tileid": 105
+      },
+      {
+       "duration": 110,
+       "tileid": 106
+      },
+      {
+       "duration": 110,
+       "tileid": 107
+      },
+      {
+       "duration": 110,
+       "tileid": 108
+      },
+      {
+       "duration": 110,
+       "tileid": 109
+      },
+      {
+       "duration": 110,
+       "tileid": 110
+      },
+      {
+       "duration": 110,
+       "tileid": 111
+      }
+     ]
+    },
+    {
+     "id": 65,
+     "animation": [
+      {
+       "duration": 110,
+       "tileid": 112
+      },
+      {
+       "duration": 110,
+       "tileid": 113
+      },
+      {
+       "duration": 110,
+       "tileid": 114
+      },
+      {
+       "duration": 110,
+       "tileid": 115
+      },
+      {
+       "duration": 110,
+       "tileid": 116
+      },
+      {
+       "duration": 110,
+       "tileid": 117
+      },
+      {
+       "duration": 110,
+       "tileid": 118
+      },
+      {
+       "duration": 110,
+       "tileid": 119
       }
      ]
     }

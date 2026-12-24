@@ -8,7 +8,7 @@ import {
   ROWS,
   S,
   TILE,
-  TILE_PROPERTIES,
+  TILE_DATA,
   TILES,
   W,
 } from "./tileset.mjs"
@@ -329,7 +329,7 @@ export function tilesetJson(firstgid) {
     columns: COLUMNS,
     margin: 0,
     spacing: 0,
-    tiles: TILE_PROPERTIES,
+    tiles: TILE_DATA,
     wangsets: [
       wangSet("earth", "#7a5a4b", TILES.earth, [
         [0, TILES.earthFill],
