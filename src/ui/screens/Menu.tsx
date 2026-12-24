@@ -8,7 +8,7 @@ interface MenuWindowProps {
   children: ReactNode
 }
 
-/** Окно меню по центру экрана: ворота тории, пункты висят между столбами */
+/** Окно меню по центру экрана: тёмная доска в тонкой рамке */
 export function MenuWindow({ title, dim = true, children }: MenuWindowProps) {
   return (
     <div className={dim ? `${styles.overlay} ${styles.dim}` : styles.overlay}>

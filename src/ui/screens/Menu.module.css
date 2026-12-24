@@ -15,17 +15,15 @@
   background: rgb(13 12 16 / 0.55);
 }
 
-/* Ворота тории. Числа в border-image — FRAME в menu.mjs: сверху, по бокам, снизу */
+/* Тёмная доска в тонкой красной рамке. Число в border-image — CORNER в menu.mjs */
 .window {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: calc(6 * var(--px));
-  padding: calc(12 * var(--px)) calc(8 * var(--px)) calc(11 * var(--px));
-  border: solid transparent;
-  border-width: calc(30 * var(--px)) calc(25 * var(--px)) calc(13 * var(--px));
-  border-image: url("/assets/ui/menu-frame.png") 30 25 13 / 1 stretch;
+  padding: calc(8 * var(--px));
+  border: calc(5 * var(--px)) solid transparent;
+  border-image: url("/assets/ui/menu-frame.png") 5 / 1 stretch;
   background: #1a1220 padding-box;
   color: #e8e0d0;
   /* Кегль шрифта — 11 пикселей: столько строк в кадре буквы */
@@ -35,17 +33,6 @@
     monospace;
   -webkit-font-smoothing: antialiased;
   image-rendering: pixelated;
-}
-
-/* Табличка с гербом между балками */
-.window::before {
-  content: "";
-  position: absolute;
-  top: calc(-20 * var(--px));
-  left: calc(50% - 8.5 * var(--px));
-  width: calc(17 * var(--px));
-  height: calc(18 * var(--px));
-  background: url("/assets/ui/menu-crest.png") 0 0 / 100% 100%;
 }
 
 .title {

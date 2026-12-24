@@ -14,7 +14,7 @@ import { buildHealthIcons } from "./hud.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
 import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
-import { buildMenuCrest, buildMenuCursor, buildMenuFrame } from "./menu.mjs"
+import { buildMenuCursor, buildMenuFrame } from "./menu.mjs"
 import { buildTileset } from "./tileset.mjs"
 
 const args = process.argv.slice(2)
@@ -81,7 +81,6 @@ for (const [name, font] of Object.entries(buildFonts())) {
 }
 
 savePng("assets/ui/menu-frame.png", buildMenuFrame(), 8)
-savePng("assets/ui/menu-crest.png", buildMenuCrest(), 8)
 savePng("assets/ui/menu-cursor.png", buildMenuCursor(), 8)
 
 // Логотип для меню; иконки сайта лежат в корне public/, рядом с index.html

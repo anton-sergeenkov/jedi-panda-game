@@ -1,71 +1,27 @@
-// Графика окон меню (React поверх игры). Окно — ворота тории, как на уровне: чёрная балка
-// с поднятыми концами, красные столбы на чёрных основаниях. Меню висит между столбами
+// Графика окон меню (React поверх игры): рамка окна и указатель выбранного пункта
 import { SABER } from "./hero.mjs"
 import { Img } from "./lib.mjs"
-import { GOLD, INK, LACQUER, RED, STEEL } from "./palette.mjs"
+import { INK, RED, STEEL } from "./palette.mjs"
+
+/** Сторона угла рамки. Повторена в Menu.module.css */
+const CORNER = 5
 
 /**
- * Рамка тянется под размер окна через border-image: углы неподвижны, растягиваются только
- * одинаковые строки и колонки между ними. Размеры углов повторены в Menu.module.css
+ * Рамка окна: тёмно-красная линия в 1 px с тёмным контуром, углы скруглены. Тянется под размер
+ * окна через border-image: углы неподвижны, растягивается середина
  */
-const FRAME = { top: 30, side: 25, bottom: 13 }
-
 export function buildMenuFrame() {
-  const middle = 4
-  const w = FRAME.side * 2 + middle
-  const h = FRAME.top + middle + FRAME.bottom
-  const t = new Img(w, h)
-  const boardEnd = h - FRAME.bottom + 2
-
-  // доска между столбами: заходит в углы рамки, дальше её продолжает фон окна
-  t.rect(22, 29, w - 44, boardEnd - 29, INK)
-  t.rect(22, boardEnd, w - 44, 1, RED.dark)
-  for (const x0 of [14, w - 22]) {
-    t.rect(x0, 13, 2, h - 21, RED.dark)
-    t.rect(x0 + 2, 13, 4, h - 21, RED.base)
-    t.rect(x0 + 6, 13, 2, h - 21, RED.light)
-    t.rect(x0 - 2, h - 8, 12, 7, LACQUER.base)
-    t.rect(x0 - 2, h - 8, 12, 1, LACQUER.light)
+  const size = CORNER * 2 + 2
+  const t = new Img(size, size)
+  // начало строки у левого края: 4, 2, 2, дальше 1 — это и есть скругление
+  const start = (y) => [4, 2, 2][Math.min(y, size - 1 - y) - 1] ?? 1
+  for (let y = 1; y < size - 1; y++)
+    t.rect(start(y), y, size - start(y) * 2, 1, RED.dark)
+  // доска внутри линии: заходит в углы, дальше её продолжает фон окна
+  for (let y = 2; y < size - 2; y++) {
+    const x = [4, 3][Math.min(y, size - 1 - y) - 2] ?? 2
+    t.rect(x, y, size - x * 2, 1, INK)
   }
-  // нуки — нижняя перекладина, проходит сквозь столбы; на стыках золотые клинья
-  t.rect(8, 24, w - 16, 1, RED.light)
-  t.rect(8, 25, w - 16, 3, RED.base)
-  t.rect(8, 28, w - 16, 1, RED.dark)
-  for (const x0 of [16, w - 20])
-    t.rect(x0, 25, 4, 1, GOLD.base).rect(x0, 26, 4, 1, GOLD.shade)
-  // верхние балки: красная симаки под чёрной касаги, концы подняты
-  for (let x = 1; x < w - 1; x++) {
-    const toEnd = Math.min(x - 1, w - 2 - x)
-    const lift = Math.round(5 * (1 - Math.min(1, toEnd / 20)) ** 2)
-    const under = 12 - Math.round(lift / 2)
-    if (toEnd > 2) {
-      t.rect(x, under, 1, 1, RED.light)
-      t.rect(x, under + 1, 1, 2, RED.base)
-      t.rect(x, under + 3, 1, 1, RED.dark)
-    }
-    t.rect(x, 6 - lift, 1, under - 6 + lift, LACQUER.base)
-    t.set(x, 6 - lift, LACQUER.light)
-  }
-  return t.outline(INK)
-}
-
-/** Табличка с гербом-лапой между балками, как на воротах уровня */
-export function buildMenuCrest() {
-  const t = new Img(17, 18)
-  t.rect(1, 1, 15, 16, GOLD.shade).rect(2, 2, 13, 14, LACQUER.base)
-  const paw = [
-    "...gg.gg...",
-    ".g.gg.gg.g.",
-    "gg.......gg",
-    "g...ggg...g",
-    "...ggggg...",
-    "..ggggggg..",
-    "..ggggggg..",
-    "...gg.gg...",
-  ]
-  paw.forEach((row, y) =>
-    [...row].forEach((c, x) => c === "g" && t.set(3 + x, 5 + y, GOLD.base)),
-  )
   return t.outline(INK)
 }
 
