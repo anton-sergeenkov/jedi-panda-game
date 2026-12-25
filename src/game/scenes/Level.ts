@@ -7,7 +7,7 @@ import { Dagger } from "../entities/Dagger"
 import { showHitSparks } from "../entities/hitSparks"
 import { Player } from "../entities/Player"
 import { EventBus } from "../EventBus"
-import { overlaps } from "../logic/strikeArea"
+import { overlaps, type Box } from "../logic/strikeArea"
 import { InputActions } from "../systems/InputActions"
 import { createLevelMap, MAP, mapPoints } from "../systems/levelMap"
 import { DUSK_LAYERS, Parallax } from "../systems/Parallax"
@@ -29,6 +29,7 @@ export class Level extends Phaser.Scene {
   private player!: Player
   private actions!: InputActions
   private bandits: Bandit[] = []
+  private daggers!: Phaser.Physics.Arcade.Group
   private checkpoints: Checkpoint[] = []
   /** Куда вернётся герой из пропасти: старт уровня, а потом последняя контрольная точка */
   private respawnPoint = { x: 0, y: 0 }
@@ -65,14 +66,14 @@ export class Level extends Phaser.Scene {
     this.physics.world.setBoundsCollision(true, true, false, false)
 
     // Кинжалы — из пула: не создаются заново на каждый бросок
-    const daggers = this.physics.add.group({
+    this.daggers = this.physics.add.group({
       classType: Dagger,
       maxSize: 24,
       allowGravity: false,
       runChildUpdate: true,
     })
     const throwDagger = (x: number, y: number, direction: number) => {
-      const dagger = daggers.get(x, y) as Dagger | null
+      const dagger = this.daggers.get(x, y) as Dagger | null
       dagger?.fire(
         x,
         y,
@@ -99,11 +100,12 @@ export class Level extends Phaser.Scene {
     this.physics.add.collider(this.player, ground)
     this.physics.add.collider(this.bandits, ground)
     // Кинжал втыкается в землю и стены; сквозь мостки пролетает: они твёрдые только сверху
-    this.physics.add.collider(daggers, ground, (dagger) =>
+    this.physics.add.collider(this.daggers, ground, (dagger) =>
       (dagger as Dagger).stop(),
     )
-    this.physics.add.overlap(this.player, daggers, (_player, dagger) => {
+    this.physics.add.overlap(this.player, this.daggers, (_player, dagger) => {
       const d = dagger as Dagger
+      if (!d.harmful) return
       // Удар приходит с той стороны, откуда летел кинжал. Во время неуязвимости
       // кинжал пролетает сквозь героя
       const fromX = this.player.x - Math.sign(d.body.velocity.x)
@@ -162,7 +164,11 @@ export class Level extends Phaser.Scene {
     this.physics.world.gravity.y = playerTuning.gravity
     this.player.update(time, delta)
     // До разбойников: раненный в этом кадре уже не бросит кинжал
-    this.strikeBandits()
+    const { strikeArea } = this.player
+    if (strikeArea) {
+      this.strikeBandits(strikeArea)
+      this.deflectDaggers(strikeArea)
+    }
 
     const target = this.failed
       ? null
@@ -194,9 +200,7 @@ export class Level extends Phaser.Scene {
   }
 
   /** Клинок ранит разбойников, до которых достал */
-  private strikeBandits(): void {
-    const area = this.player.strikeArea
-    if (!area) return
+  private strikeBandits(area: Box): void {
     for (const bandit of this.bandits) {
       if (bandit.dead || !overlaps(area, bandit.body)) continue
       if (!this.player.strike(bandit)) continue
@@ -206,6 +210,18 @@ export class Level extends Phaser.Scene {
       const y = Phaser.Math.Clamp(area.bottom - SPARKS.height, top, bottom)
       showHitSparks(this, x, y)
       bandit.hurt(this.player.x)
+    }
+  }
+
+  /** Клинок отбивает кинжалы, которые задел: они отлетают туда, куда герой бьёт */
+  private deflectDaggers(area: Box): void {
+    for (const dagger of this.daggers.getChildren() as Dagger[]) {
+      if (!dagger.harmful || !overlaps(area, dagger.body)) continue
+      const { x, y } = dagger.body.center
+      showHitSparks(this, x, y)
+      dagger.deflect(this.player.facing)
+      // Дальше летит за спинами: поверх разбойника казалось бы, что кинжал попал в него
+      dagger.setBelow(this.bandits[0])
     }
   }
 

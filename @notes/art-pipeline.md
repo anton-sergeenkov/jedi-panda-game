@@ -222,7 +222,7 @@
 | `sprites/hero.png` + `hero.json` | `hero.mjs` | Медведь с чертами панды в зелёном доспехе, с зелёным световым мечом, кадр 96×64, 72 кадра по 12 в ряду: idle ×12, run ×8, jump, fall, runJump, runFall и hurt — по 2, шесть ударов (strike, runStrike, airStrike, у каждого Down и Up) — по 7. JSON — в формате экспорта Aseprite |
 | `sprites/bandit.png` + `bandit.json` | `bandit.mjs` | Разбойник в плаще с капюшоном, кадр 80×48, 21 кадр: idle ×8, windup ×2, throw ×3, hurt ×2, die ×6. JSON — в формате экспорта Aseprite |
 | `sprites/dagger.png` | `bandit.mjs` | Летящий кинжал 17×7 остриём вправо |
-| `sprites/hit.png` + `hit.json` | `effects.mjs` | Искры там, где меч достал врага: кадр 32×32, 4 кадра hit. Тёплые, чтобы не сливались с зелёным следом клинка. JSON — в формате экспорта Aseprite |
+| `sprites/hit.png` + `hit.json` | `effects.mjs` | Искры там, где меч достал врага или отбил кинжал: кадр 32×32, 4 кадра hit. Тёплые, чтобы не сливались с зелёным следом клинка. JSON — в формате экспорта Aseprite |
 | `sprites/checkpoint.png` + `checkpoint.json` | `checkpoint.mjs` | Фонарь контрольной точки, кадр 48×48, 9 кадров: off, light ×4 (вспышка), lit ×4 (горит). JSON — в формате экспорта Aseprite |
 | `ui/health.png` | `hud.mjs` | Сердца HUD, два кадра 11×10: полное и пустое |
 | `ui/font-*.png` + `.xml`, `ui/font-*.ttf` | `font.mjs`, `ttf.mjs` | Пиксельный шрифт трёх размеров: `.png` + `.xml` для Phaser, `.ttf` для React (см. «Шрифт») |
