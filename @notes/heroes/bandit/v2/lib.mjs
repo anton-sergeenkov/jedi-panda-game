@@ -246,10 +246,10 @@ export class Img {
 /**
  * Части кадра для генераторов персонажей (герой, враги). Каждая часть — свой слой Layer,
  * вокруг неё рисуется свой контур 1 px: так шляпа отделяется от морды, а рукав — от кимоно.
- * Координаты частей задаются для фигуры, сдвинутой в кадре width×height на ox.
+ * Координаты частей задаются для фигуры, сдвинутой в кадре width×height на ox и oy.
  * Цвета в слоях — буквы палитры генератора или сразу цвета: их расшифровывает он сам
  */
-export function frameLayers(width, height, ox = 0) {
+export function frameLayers(width, height, ox = 0, oy = 0) {
   class Layer {
     constructor({ edge = "o", soft = false } = {}) {
       this.px = new Map()
@@ -260,13 +260,21 @@ export function frameLayers(width, height, ox = 0) {
 
     set(x, y, c) {
       x = Math.round(x) + ox
-      y = Math.round(y)
+      y = Math.round(y) + oy
       if (x < 0 || y < 0 || x >= width || y >= height) {
         this.clipped = true
         return this
       }
       this.px.set(y * width + x, c)
       return this
+    }
+
+    /** Цвет в точке или undefined, если там пусто */
+    get(x, y) {
+      x = Math.round(x) + ox
+      y = Math.round(y) + oy
+      if (x < 0 || y < 0 || x >= width || y >= height) return undefined
+      return this.px.get(y * width + x)
     }
 
     ascii(rows, x0, y0) {
@@ -392,10 +400,17 @@ export function frameLayers(width, height, ox = 0) {
 }
 
 /**
- * JSON листа кадров в одну строку в формате экспорта Aseprite: json-array, имена кадров
- * "0", "1", …, тег анимации — подряд идущие кадры с одинаковым tag. frames — [{ tag, ms }]
+ * JSON листа кадров в формате экспорта Aseprite: json-array, имена кадров "0", "1", …, тег
+ * анимации — подряд идущие кадры с одинаковым tag. frames — [{ tag, ms }], columns — сколько
+ * кадров в ряду листа, по умолчанию все
  */
-export function asepriteJson(frames, width, height, image) {
+export function asepriteJson(
+  frames,
+  width,
+  height,
+  image,
+  columns = frames.length,
+) {
   const frameTags = []
   frames.forEach((f, i) => {
     const last = frameTags.at(-1)
@@ -412,7 +427,12 @@ export function asepriteJson(frames, width, height, image) {
   return {
     frames: frames.map((f, i) => ({
       filename: String(i),
-      frame: { x: i * width, y: 0, w: width, h: height },
+      frame: {
+        x: (i % columns) * width,
+        y: Math.floor(i / columns) * height,
+        w: width,
+        h: height,
+      },
       rotated: false,
       trimmed: false,
       spriteSourceSize: { x: 0, y: 0, w: width, h: height },
@@ -424,7 +444,10 @@ export function asepriteJson(frames, width, height, image) {
       version: "1.3",
       image,
       format: "RGBA8888",
-      size: { w: width * frames.length, h: height },
+      size: {
+        w: width * columns,
+        h: height * Math.ceil(frames.length / columns),
+      },
       scale: "1",
       frameTags,
       layers: [{ name: "Layer 1", opacity: 255, blendMode: "normal" }],

@@ -1,18 +1,20 @@
 import Phaser from "phaser"
 import { ASSETS } from "../constants"
+import { Health } from "../logic/Health"
 import { StateMachine } from "../logic/StateMachine"
 import { ThrowTimer } from "../logic/ThrowTimer"
 import { banditTuning as tuning } from "../tuning"
+import { HitFlash } from "./HitFlash"
 
 /** Совпадают с тегами анимаций bandit.json */
-export type BanditState = "idle" | "windup" | "throw"
+export type BanditState = "idle" | "windup" | "throw" | "hurt" | "die"
 
 /**
- * Спрайт 48×48, точка привязки — ноги (низ кадра по центру): так разбойника удобно ставить
+ * Спрайт 80×48, точка привязки — ноги (низ кадра по центру): так разбойника удобно ставить
  * точкой на поверхность земли в Tiled. Хитбокс 22×42 — вся фигура: по ширине плаща, от капюшона
  * до ног. Разбойник твёрдый: герой упирается в плащ и соскальзывает с капюшона, а не стоит внутри
  */
-const BODY = { width: 22, height: 42, offsetX: 13, offsetY: 6 }
+const BODY = { width: 22, height: 42, offsetX: 29, offsetY: 6 }
 
 /** Кисть выброшенной вперёд руки в кадре броска, от ног: отсюда вылетает кинжал */
 const HAND = { x: 15, y: -25 }
@@ -30,14 +32,19 @@ export type ThrowDagger = (x: number, y: number, direction: number) => void
 /**
  * Разбойник стоит на месте, поворачивается к герою и иногда кидает в него кинжал:
  * замах (глаза вспыхивают) → бросок → снова стойка. Героя видит, только если тот на его уровне.
- * Разбойник твёрдый: пройти сквозь него нельзя, только перепрыгнуть. Убить его пока нельзя.
+ * Разбойник твёрдый: пройти сквозь живого нельзя, только перепрыгнуть. Удар мечом сбивает замах,
+ * последний — убивает: тело остаётся лежать до конца уровня, и герой проходит по нему.
  */
 export class Bandit extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body
 
+  private readonly health = new Health(tuning.maxHealth)
   private readonly timer = new ThrowTimer()
   private readonly fsm: StateMachine<BanditState>
   private readonly throwDagger: ThrowDagger
+  private readonly hitFlash = new HitFlash(this)
+  /** Сколько мс ещё приходит в себя после удара */
+  private stunLeft = 0
 
   constructor(
     scene: Phaser.Scene,
@@ -65,9 +72,19 @@ export class Bandit extends Phaser.Physics.Arcade.Sprite {
           enter: () => this.play("throw"),
           update: () => (this.anims.isPlaying ? undefined : "idle"),
         },
+        hurt: {
+          enter: () => this.play("hurt"),
+          update: () => (this.stunLeft > 0 ? undefined : "idle"),
+        },
+        // Падает и остаётся лежать: последний кадр держится до конца уровня
+        die: { enter: () => this.play("die") },
       },
       "idle",
     )
+  }
+
+  get dead(): boolean {
+    return this.health.dead
   }
 
   /** Направление взгляда: 1 — вправо, −1 — влево */
@@ -80,8 +97,28 @@ export class Bandit extends Phaser.Physics.Arcade.Sprite {
     this.setFlipX(x < this.x)
   }
 
+  /** Удар мечом; fromX — откуда он пришёл: туда разбойник повернётся, а упадёт в другую сторону */
+  hurt(fromX: number): void {
+    if (!this.health.hit(0)) return
+    this.faceTowards(fromX)
+    this.hitFlash.start()
+    if (this.dead) {
+      // Тело без хитбокса: герой проходит по нему, меч и кинжалы его не задевают
+      this.disableBody()
+      this.fsm.transition("die")
+      return
+    }
+    this.stunLeft = tuning.hitStunMs
+    this.timer.interrupt(tuning.hitStunMs)
+    this.fsm.transition("hurt")
+  }
+
   /** target — герой или null, если на него больше не смотрим (поражение) */
   update(_time: number, delta: number, target: BanditTarget | null): void {
+    this.hitFlash.update(delta)
+    if (this.dead) return
+    this.stunLeft = Math.max(0, this.stunLeft - delta)
+
     // Приземлился — дальше стоит неподвижно. Если оставить тяжесть, Phaser считает его
     // прижатым к земле и выталкивает героя, упавшего ему на голову, дважды: тот подскакивает
     if (this.body.blocked.down) this.body.setAllowGravity(false)
@@ -92,7 +129,8 @@ export class Bandit extends Phaser.Physics.Arcade.Sprite {
       Math.abs(target.x - this.x) <= tuning.sightRangeX &&
       Math.abs(target.groundY - this.body.bottom) <= tuning.sightRangeY
     // Пока замахивается, не вертится: бросок летит туда, куда начат замах
-    if (target && visible && !this.timer.windingUp) this.faceTowards(target.x)
+    const busy = this.timer.windingUp || this.stunLeft > 0
+    if (target && visible && !busy) this.faceTowards(target.x)
 
     const step = this.timer.update(delta, visible, tuning)
     if (step === "windUp") this.fsm.transition("windup")

@@ -56,6 +56,24 @@ test("игра загружается, уровень стартует, пауз
   expect(errors).toEqual([])
 })
 
+test("герой рубит разбойника мечом", async ({ page }) => {
+  const errors = collectErrors(page)
+
+  await startLevel(page)
+
+  // Герой добегает до первого разбойника, убивает его и бежит дальше. Удары идут всю дорогу:
+  // на бегу, в упор и после победы
+  await page.keyboard.down("ArrowRight")
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("KeyX", { delay: 30 })
+    await page.waitForTimeout(120)
+  }
+  await page.keyboard.up("ArrowRight")
+
+  await pauseWithEsc(page)
+  expect(errors).toEqual([])
+})
+
 test("разбойник побеждает героя: поражение, заново, выход в меню", async ({
   page,
 }) => {

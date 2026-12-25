@@ -46,6 +46,15 @@ describe("Health", () => {
     expect(health.current).toBe(0)
   })
 
+  it("без неуязвимости засчитывается каждое попадание: два удара меча убивают разбойника", () => {
+    const bandit = new Health(2)
+    expect(bandit.hit(0)).toBe(true)
+    expect(bandit.dead).toBe(false)
+    expect(bandit.hit(0)).toBe(true)
+    expect(bandit.dead).toBe(true)
+    expect(bandit.hit(0)).toBe(false)
+  })
+
   it("пропасть снимает сердце даже во время неуязвимости и продлевает её", () => {
     health.hit(INVULNERABLE_MS)
     health.update(INVULNERABLE_MS - 1)

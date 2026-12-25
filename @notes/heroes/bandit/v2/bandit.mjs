@@ -1,5 +1,5 @@
 // Разбойник: противник, который кидает кинжалы. Плащ с капюшоном закрывает голову,
-// из темноты капюшона горят только глаза. Кадры 48×48, фигура по центру, смотрит вправо.
+// из темноты капюшона горят только глаза. Кадры 80×48, фигура по центру, смотрит вправо.
 //
 // Устроен как герой (hero.mjs): корпус в три четверти, правые рука и нога — ближние, на
 // картинке слева, левые — дальние, темнее. Скелет с постоянной длиной костей и тени по
@@ -17,12 +17,12 @@ import {
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
 import { RED, ROPE, STEEL } from "./palette.mjs"
 
-export const FRAME = { width: 48, height: 48 }
+export const FRAME = { width: 80, height: 48 }
 const FW = FRAME.width
 const FH = FRAME.height
 
-// Координаты частей — для фигуры шириной 32 px, в кадре 48 она сдвинута на OX.
-// Запас по бокам — под руку с кинжалом, отведённую назад или выброшенную вперёд
+// Координаты частей — для фигуры шириной 32 px, в кадре 80 она сдвинута на OX.
+// Запас по бокам — под лежащее тело: оно почти вдвое длиннее, чем фигура широка
 const OX = (FW - 32) / 2
 
 const { Layer, composite } = frameLayers(FW, FH, OX)
@@ -427,6 +427,98 @@ const idle = Array.from({ length: IDLE_FRAMES }, (_, i) => {
   })
 })
 
+const HURT = [
+  // Удар: голову и плечи откинуло, руки вскинуты, глаза зажмурены
+  pose({
+    tag: "hurt",
+    ms: 90,
+    body: [-0.8, 0.3],
+    chest: [-2.4, 0],
+    head: [-1.4, 0.6],
+    eyes: "shut",
+    sway: 2.2,
+    near: { angles: [36, 100], open: true },
+    far: { angles: [70, 128], open: true },
+    nearFoot: [9, 44, "flat"],
+    farFoot: [21, 43.6, "flat"],
+    tail: { angle: 150, wave: 0, amp: 1.6, length: 10 },
+  }),
+  // Согнулся, держится за грудь
+  pose({
+    tag: "hurt",
+    ms: 120,
+    body: [-0.6, 1],
+    chest: [0.4, 0.8],
+    head: [1.4, 1.4],
+    eyes: "calm",
+    sway: -0.8,
+    near: { hand: [18.6, 28.6] },
+    far: { hand: [22, 31] },
+    nearFoot: [8.6, 44, "flat"],
+    farFoot: [21, 44, "flat"],
+    tail: { angle: 212, wave: 1, amp: 1.2, length: 10 },
+  }),
+]
+const DIE = [
+  // Откинуло назад, руки взлетели
+  pose({
+    tag: "die",
+    ms: 80,
+    body: [-0.8, 0.3],
+    chest: [-2.6, 0],
+    head: [-1.6, 0.4],
+    eyes: "flare",
+    sway: 2.6,
+    near: { angles: [50, 130], open: true },
+    far: { angles: [84, 150], open: true },
+    nearFoot: [9, 44, "flat"],
+    farFoot: [21, 43.6, "flat"],
+    tail: { angle: 140, wave: 0, amp: 1.6, length: 10 },
+  }),
+  // Падает на спину: вся фигура поворачивается вокруг пяток
+  pose({
+    tag: "die",
+    ms: 70,
+    tilt: 30,
+    slide: [1, 0],
+    chest: [-1.6, 0],
+    head: [-0.6, 0.4],
+    eyes: "shut",
+    sway: 2.6,
+    near: { angles: [80, 140], open: true },
+    far: { angles: [100, 160], open: true },
+    tail: { angle: 120, wave: 1, amp: 1.6, length: 10 },
+  }),
+  pose({
+    tag: "die",
+    ms: 60,
+    tilt: 62,
+    slide: [4, -3],
+    chest: [-0.8, 0],
+    head: [0, 0.4],
+    eyes: "shut",
+    sway: 1.6,
+    near: { angles: [100, 150], open: true },
+    far: { angles: [116, 170], open: true },
+    tail: { angle: 100, wave: 2, amp: 1.6, length: 10 },
+  }),
+  // Ударился о землю, руку ещё подбросило
+  pose({
+    tag: "die",
+    ms: 80,
+    tilt: 88,
+    slide: [6, -9],
+    flat: 0.76,
+    eyes: "shut",
+    near: { angles: [120, 150], open: true },
+    far: { angles: [60, 120], open: true },
+    tail: { angle: 100, wave: 2, amp: 1.6, length: 10 },
+  }),
+  // Лежит: глаза дотлевают и гаснут
+  pose({ tag: "die", ms: 420, lying: true, embers: true }),
+  pose({ tag: "die", ms: 100, lying: true }),
+]
+
 const POSES = [
   ...idle,
   // Замах: рука с кинжалом уходит за спину и вверх, дальняя целится в героя, глаза вспыхивают.
@@ -496,6 +588,8 @@ const POSES = [
     far: { hand: [27.6, 29] },
     tail: { angle: 205, wave: 2, amp: 1.2, length: 10 },
   }),
+  ...HURT,
+  ...DIE,
 ]
 
 // ---------- сборка ----------
@@ -512,6 +606,7 @@ function armOf(side, p, chest) {
 }
 
 function drawPose(p) {
+  if (p.lying) return composite(lyingParts(p.embers))
   const chest = add(p.body, p.chest)
   const head = add(chest, p.head)
   const nearLeg = legParts("near", add(HIP.near, p.body), p.nearFoot)
@@ -526,7 +621,7 @@ function drawPose(p) {
   ]
   const raised = Boolean(p.near.angles)
   // Сзади вперёд. Опущенная ближняя рука выходит из-под накидки, поднятая — поверх неё
-  return composite([
+  const parts = [
     scarfTailPart(chest, p.tail),
     ...armOf("far", p, chest).parts,
     ...farLeg.parts,
@@ -540,7 +635,147 @@ function drawPose(p) {
     scarfPart(chest),
     eyesPart(head, p.eyes),
     ...(raised ? nearArm : []),
-  ])
+  ]
+  return composite(p.tilt ? parts.map((part) => tilted(part, p)) : parts)
+}
+
+// ---------- лежит ----------
+
+// Тело на спине, головой назад. Из стоячей фигуры его не получить, поэтому рисунок свой,
+// по пикселям, части — сзади вперёд. at — левый верхний угол
+const LYING = {
+  legs: {
+    at: [18, 38],
+    edge: EDGE.wrap,
+    rows: [
+      ".......ff.",
+      "..ccddcff.",
+      "bccddccfff",
+      "bbccbb.ff.",
+      "..qrrssFF.",
+      "ppqrrsrFFF",
+      "ppqqrrqFFF",
+      ".pppqq.FF.",
+    ],
+  },
+  cloak: {
+    at: [-4, 36],
+    edge: EDGE.cloak,
+    rows: [
+      "....44443................",
+      "..33344444333...44443....",
+      ".2233333344432.33344433..",
+      ".222233333332223333333344",
+      "1222222233322222222333332",
+      "11222222222212222222222..",
+      "1122222222211121222222232",
+      "1112222222111122221122222",
+      "01111122111101112211112..",
+      "0011111111000111110111111",
+      ".00011110000000110001.11.",
+    ],
+  },
+  belt: {
+    at: [8, 37],
+    edge: null,
+    rows: ["y..", "Yy.", ".Y.", ".y.", ".Y.", ".Y.", ".yY", ".Y.", ".y."],
+  },
+  hood: {
+    at: [-22, 36],
+    edge: EDGE.cloak,
+    rows: [
+      ".........34443...",
+      ".......334NNnN43.",
+      ".....2334NnnnnnN3",
+      "....22234nnnnnnn3",
+      "...1222233NnnnnN3",
+      "...11222223NNNN32",
+      "..011222222333322",
+      "..011122222222221",
+      "2.00111222222211.",
+      "122001111111110..",
+      ".1110000000000...",
+    ],
+  },
+  scarf: {
+    at: [-7, 36],
+    edge: EDGE.scarf,
+    rows: [
+      "..UVU...",
+      ".TUUVUU.",
+      ".TTUTTVU",
+      "STTU.STT",
+      "STTT..SS",
+      "SSTT....",
+      "SSTS....",
+      "RSTS....",
+      "RSSR....",
+      ".RSR....",
+    ],
+  },
+  arm: {
+    at: [-1, 41],
+    edge: EDGE.cloak,
+    rows: [
+      ".3443.........",
+      "2333333.......",
+      "122233333.....",
+      ".1222223333rs.",
+      "..11222222qrst",
+      "....11111.pqr.",
+    ],
+  },
+}
+/** Глаза ещё тлеют в глубине капюшона */
+const LYING_EMBERS = { at: [-11, 38], rows: ["g", ".g"] }
+const LYING_COLORS = {
+  ...Object.fromEntries(CLOAK.near.map((c, i) => [i, c])),
+  ...Object.fromEntries([..."abcde"].map((c, i) => [c, CLOAK.far[i]])),
+  ...Object.fromEntries([..."RSTUV"].map((c, i) => [c, SCARF[i]])),
+  ...Object.fromEntries([..."pqrst"].map((c, i) => [c, WRAP.near[i]])),
+  ...DARK.calm,
+  Y: ROPE.base,
+  y: ROPE.shade,
+  F: SANDAL.near,
+  f: SANDAL.far,
+}
+/** embers — глаза ещё не погасли */
+const lyingParts = (embers) => [
+  ...Object.values(LYING).map(({ at, edge, rows }) =>
+    drawRows(new Layer({ edge }), rows, ...at, LYING_COLORS),
+  ),
+  ...(embers
+    ? [
+        drawRows(
+          new Layer({ edge: null }),
+          LYING_EMBERS.rows,
+          ...LYING_EMBERS.at,
+          EMBER,
+        ),
+      ]
+    : []),
+]
+
+/** Подошвы: контур — последний ряд кадра, ниже — земля */
+const GROUND = FH - 2
+/**
+ * Слой, повёрнутый вокруг пятки: так падает вся фигура. tilt — градусы назад, slide — куда при
+ * этом съехала пятка, flat — во сколько раз фигура приплюснута к земле: лёжа она ниже, чем
+ * шириной стоя
+ */
+function tilted(layer, { tilt, slide = [0, 0], flat = 1 }) {
+  const a = (tilt * Math.PI) / 180
+  const [cos, sin] = [Math.cos(a), Math.sin(a)]
+  const [px, py] = [18, GROUND]
+  const out = new Layer({ edge: layer.edge, soft: layer.soft })
+  for (let y = 0; y <= GROUND; y++)
+    for (let x = -OX; x < FW - OX; x++) {
+      const dx = x - px - slide[0]
+      const dy = (y - GROUND) / flat - slide[1]
+      const c = layer.get(px + dx * cos - dy * sin, py + dx * sin + dy * cos)
+      if (c) out.set(x, y, c)
+    }
+  return out
 }
 
 /** Лист кадров в одну строку и JSON в формате экспорта Aseprite */

@@ -4,8 +4,10 @@ import { debugInfo } from "../dev/debugInfo"
 import { Bandit } from "../entities/Bandit"
 import { Checkpoint } from "../entities/Checkpoint"
 import { Dagger } from "../entities/Dagger"
+import { showHitSparks } from "../entities/hitSparks"
 import { Player } from "../entities/Player"
 import { EventBus } from "../EventBus"
+import { overlaps } from "../logic/strikeArea"
 import { InputActions } from "../systems/InputActions"
 import { createLevelMap, MAP, mapPoints } from "../systems/levelMap"
 import { DUSK_LAYERS, Parallax } from "../systems/Parallax"
@@ -16,6 +18,9 @@ const FALL_LIMIT = 64
 
 /** Возвращается герой чуть выше земли у контрольной точки и приземляется, как и на старте уровня */
 const RESPAWN_HEIGHT = 30
+
+/** Где вспыхивают искры удара: на столько px от стоп героя выше и на столько глубже края врага */
+const SPARKS = { height: 24, depth: 5 }
 
 /** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
 const FAIL_DELAY_MS = 900
@@ -156,6 +161,8 @@ export class Level extends Phaser.Scene {
 
     this.physics.world.gravity.y = playerTuning.gravity
     this.player.update(time, delta)
+    // До разбойников: раненный в этом кадре уже не бросит кинжал
+    this.strikeBandits()
 
     const target = this.failed
       ? null
@@ -184,6 +191,22 @@ export class Level extends Phaser.Scene {
     if (this.restarting) return
     this.restarting = true
     this.scene.restart()
+  }
+
+  /** Клинок ранит разбойников, до которых достал */
+  private strikeBandits(): void {
+    const area = this.player.strikeArea
+    if (!area) return
+    for (const bandit of this.bandits) {
+      if (bandit.dead || !overlaps(area, bandit.body)) continue
+      if (!this.player.strike(bandit)) continue
+      const { left, right, top, bottom } = bandit.body
+      const x =
+        this.player.facing > 0 ? left + SPARKS.depth : right - SPARKS.depth
+      const y = Phaser.Math.Clamp(area.bottom - SPARKS.height, top, bottom)
+      showHitSparks(this, x, y)
+      bandit.hurt(this.player.x)
+    }
   }
 
   /** Попадание кинжалом по герою. Возвращает true, если засчитано */

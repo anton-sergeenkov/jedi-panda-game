@@ -1,6 +1,6 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, разбойник, фонарь, тайлсет, фоны, HUD, шрифт,
-//                                      окна меню, логотип и иконки сайта
+//   npm run art                      — герой, разбойник, искры удара, фонарь, тайлсет, фоны,
+//                                      HUD, шрифт, окна меню, логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
 //   npm run art -- --preview <папка> — ещё и увеличенные превью для проверки
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { buildBackgrounds } from "./backgrounds.mjs"
 import { buildBandit, buildDagger } from "./bandit.mjs"
 import { buildCheckpoint } from "./checkpoint.mjs"
+import { buildHitSparks } from "./effects.mjs"
 import { buildFonts } from "./font.mjs"
 import { buildHero } from "./hero.mjs"
 import { buildHealthIcons } from "./hud.mjs"
@@ -51,6 +52,10 @@ writeFile(
   JSON.stringify(bandit.json, null, 1) + "\n",
 )
 savePng("assets/sprites/dagger.png", buildDagger(), 8)
+
+const hit = buildHitSparks()
+savePng("assets/sprites/hit.png", hit.img, 8)
+writeFile("assets/sprites/hit.json", JSON.stringify(hit.json, null, 1) + "\n")
 
 const checkpoint = buildCheckpoint()
 savePng("assets/sprites/checkpoint.png", checkpoint.img, 8)

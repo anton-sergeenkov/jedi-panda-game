@@ -66,6 +66,24 @@ describe("ThrowTimer", () => {
     expect(run(timer, 2000)[0]).toEqual({ at: 500, step: "windUp" })
   })
 
+  it("сбитый замах не доводится до броска, новый начинается после задержки", () => {
+    const timer = new ThrowTimer(() => 0)
+    run(timer, 600) // на 500-й мс начался замах
+    timer.interrupt(400)
+    expect(timer.windingUp).toBe(false)
+    expect(run(timer, 800)).toEqual([
+      { at: 400, step: "windUp" },
+      { at: 700, step: "release" },
+    ])
+  })
+
+  it("удар не сокращает паузу после броска", () => {
+    const timer = new ThrowTimer(() => 0)
+    run(timer, 800) // бросок, за ним пауза 1000 мс
+    timer.interrupt(400)
+    expect(run(timer, 2000)[0]).toEqual({ at: 1000, step: "windUp" })
+  })
+
   it("если герой скрылся ненадолго, дожидается конца паузы", () => {
     const timer = new ThrowTimer(() => 0)
     run(timer, 800)

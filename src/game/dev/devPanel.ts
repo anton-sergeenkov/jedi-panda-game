@@ -1,11 +1,16 @@
 import type Phaser from "phaser"
 import { Pane, type FolderApi } from "tweakpane"
-import { banditTuning, healthTuning, playerTuning } from "../tuning"
+import {
+  banditTuning,
+  healthTuning,
+  playerTuning,
+  swordTuning,
+} from "../tuning"
 import { debugInfo } from "./debugInfo"
 
 /**
  * Dev-панель: FPS, состояние и здоровье героя, параметры героя и противников на лету.
- * maxHealth в панели нет: оно применяется только при старте уровня.
+ * maxHealth героя и разбойника в панели нет: они применяются только при старте уровня.
  * Показать или скрыть — клавиша ` (Ё). Возвращает функцию удаления панели.
  */
 export function createDevPanel(game: Phaser.Game): () => void {
@@ -61,6 +66,19 @@ export function createDevPanel(game: Phaser.Game): () => void {
   hero.addBinding(playerTuning, "slideOffSpeed", { min: 60, max: 400, step: 5 })
   addCopyButton(hero, playerTuning)
 
+  const sword = pane.addFolder({ title: "swordTuning", expanded: false })
+  for (const key of [
+    "windUpMs",
+    "hitMs",
+    "recoverMs",
+    "intervalMs",
+    "bufferMs",
+  ] as const) {
+    sword.addBinding(swordTuning, key, { min: 10, max: 600, step: 5 })
+  }
+  sword.addBinding(swordTuning, "reach", { min: 16, max: 96, step: 1 })
+  addCopyButton(sword, swordTuning)
+
   const health = pane.addFolder({ title: "healthTuning", expanded: false })
   health.addBinding(healthTuning, "invulnerableMs", {
     min: 0,
@@ -76,6 +94,7 @@ export function createDevPanel(game: Phaser.Game): () => void {
   bandit.addBinding(banditTuning, "sightRangeX", { min: 0, max: 640, step: 8 })
   bandit.addBinding(banditTuning, "sightRangeY", { min: 0, max: 64, step: 1 })
   for (const key of [
+    "hitStunMs",
     "firstThrowDelayMs",
     "cooldownMinMs",
     "cooldownMaxMs",

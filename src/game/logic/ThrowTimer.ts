@@ -12,6 +12,7 @@ export type ThrowStep = "windUp" | "release" | null
  * Когда противник кидает кинжал. Заметив героя, ждёт firstThrowDelayMs, затем замах
  * windUpMs и бросок; следующий замах — через случайную паузу cooldownMinMs…cooldownMaxMs.
  * Если герой скрылся, начатый замах всё равно доводится до броска, а пауза продолжает идти.
+ * Сбить замах может только удар (interrupt).
  */
 export class ThrowTimer {
   private readonly random: () => number
@@ -28,6 +29,12 @@ export class ThrowTimer {
 
   get windingUp(): boolean {
     return this.windUpLeft !== null
+  }
+
+  /** Сбить замах: кинжал не полетит, следующий замах — не раньше чем через delayMs */
+  interrupt(delayMs: number): void {
+    this.windUpLeft = null
+    this.wait = Math.max(this.wait, delayMs)
   }
 
   /** Вызывать каждый кадр. targetVisible — герой в зоне видимости */

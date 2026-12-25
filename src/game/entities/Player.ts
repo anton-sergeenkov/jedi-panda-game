@@ -4,27 +4,38 @@ import { Health } from "../logic/Health"
 import { JumpAssist } from "../logic/JumpAssist"
 import { approach, slideDirection } from "../logic/movement"
 import { StateMachine } from "../logic/StateMachine"
+import { strikeArea, type Box } from "../logic/strikeArea"
+import { SwordStrike } from "../logic/SwordStrike"
 import type { InputActions } from "../systems/InputActions"
-import { healthTuning, playerTuning as tuning } from "../tuning"
+import { healthTuning, playerTuning as tuning, swordTuning } from "../tuning"
+import { HitFlash } from "./HitFlash"
 
 /**
  * Совпадают с тегами анимаций в hero.aseprite. У jump и fall есть ещё runJump и runFall —
- * то же самое в прыжке с разбега
+ * то же самое в прыжке с разбега. У attack тегов шесть, см. showStrike
  */
-export type PlayerState = "idle" | "run" | "jump" | "fall" | "hurt"
+export type PlayerState = "idle" | "run" | "jump" | "fall" | "attack" | "hurt"
 
 /**
- * Хитбокс уже спрайта 80×48 и стоит по центру кадра: наплечники и меч не цепляются
+ * Хитбокс уже спрайта 96×64 и стоит по центру кадра: наплечники и меч не цепляются
  * за края платформ, а при развороте влево хитбокс остаётся на месте. По высоте — от глаз
  * до стоп
  */
-const BODY = { width: 14, height: 34, offsetX: 33, offsetY: 14 }
+const BODY = { width: 14, height: 34, offsetX: 41, offsetY: 30 }
+
+/** Точка привязки — середина фигуры, 24 px над стопами. Выше в кадре — запас под взмах меча */
+const ORIGIN = { x: 0.5, y: 40 / 64 }
 
 /** Скорость, на которую нарисован бег: стопа уходит назад на 7 px за кадр в 45 мс */
 const RUN_ANIMATION_SPEED = 156
 
-/** Вспышка при попадании: весь силуэт белый */
-const HIT_FLASH_MS = 90
+/** Сколько кадров удара приходится на каждую его фазу (CUTS в tools/art/hero.mjs) */
+const STRIKE_FRAMES = { windUp: 2, hit: 2, recover: 3 }
+/** Быстрее этого вперёд, px/с, герой бьёт на бегу, медленнее — с места, выпадом */
+const RUN_STRIKE_SPEED = 60
+/** Насколько высоко от стоп достаёт клинок, px: чуть выше головы */
+const STRIKE_HEIGHT = 46
+
 /** Период мигания во время неуязвимости */
 const BLINK_MS = 70
 
@@ -35,6 +46,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private readonly actions: InputActions
   private readonly jumpAssist = new JumpAssist()
+  private readonly sword = new SwordStrike()
+  /** Кого этот взмах уже задел: одного врага он ранит один раз */
+  private readonly struck = new Set<object>()
+  private readonly hitFlash = new HitFlash(this)
   private readonly fsm: StateMachine<PlayerState>
   /** Высота поверхности, на которой стоит герой; в прыжке — той, с которой он оторвался */
   private ground: number
@@ -45,7 +60,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private swordBehind = false
   /** Сколько мс ещё не слушается управления после попадания */
   private stunLeft = 0
-  private flashLeft = 0
 
   constructor(
     scene: Phaser.Scene,
@@ -59,6 +73,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.ground = y
     scene.add.existing(this)
     scene.physics.add.existing(this)
+    this.setOrigin(ORIGIN.x, ORIGIN.y)
     this.body
       .setSize(BODY.width, BODY.height)
       .setOffset(BODY.offsetX, BODY.offsetY)
@@ -125,6 +140,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             if (this.body.velocity.y < 0) return "jump"
           },
         },
+        // Удар мечом на месте, на бегу или в воздухе: движение он не прерывает
+        attack: {
+          enter: () => {
+            // Кадр выбирает showStrike
+            this.anims.stop()
+            // Чем бы удар ни начался, кончается он мечом впереди
+            this.swordBehind = false
+          },
+          exit: () => this.sword.cancel(),
+          update: () => {
+            if (this.sword.striking) this.showStrike()
+            else return grounded() ? landed() : airborne()
+          },
+        },
         // Отброшен попаданием. Побеждённый герой так и остаётся в этой позе
         hurt: {
           enter: () => {
@@ -155,6 +184,29 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.ground
   }
 
+  /** Направление взгляда: 1 — вправо, −1 — влево */
+  get facing(): number {
+    return this.flipX ? -1 : 1
+  }
+
+  /** Куда достаёт клинок в этом кадре; null — он не ранит */
+  get strikeArea(): Box | null {
+    if (!this.sword.harmful) return null
+    const { center, bottom } = this.body
+    return strikeArea(
+      { x: center.x, feetY: bottom, facing: this.facing },
+      swordTuning.reach,
+      STRIKE_HEIGHT,
+    )
+  }
+
+  /** Клинок достал врага. Возвращает false, если этот взмах его уже ранил */
+  strike(target: object): boolean {
+    if (this.struck.has(target)) return false
+    this.struck.add(target)
+    return true
+  }
+
   update(_time: number, delta: number): void {
     const body = this.body
     const grounded = body.blocked.down
@@ -163,7 +215,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.stunLeft = Math.max(0, this.stunLeft - delta)
     // Отброшенный или побеждённый герой не слушается управления
     const controllable = this.stunLeft === 0 && !this.dead
-    const direction = controllable ? this.actions.axisX() : 0
+    // Замах ещё можно развернуть, а начатый удар идёт, куда начат. Пятиться в нём герой
+    // не умеет: на земле шаг назад его только останавливает
+    const canTurn = !this.sword.striking || this.sword.phase === "windUp"
+    let direction = controllable ? this.actions.axisX() : 0
+    if (!canTurn && grounded && direction === -this.facing) direction = 0
 
     // Бег: разгон и торможение с ускорением, в воздухе управление слабее.
     // Пока герой отброшен, скорость отброса не гасится
@@ -179,7 +235,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         ),
       )
     }
-    if (direction !== 0) this.setFlipX(direction < 0)
+    if (direction !== 0 && canTurn) this.setFlipX(direction < 0)
 
     // Прыжок с coyote time и буфером; отпустил кнопку раньше — прыжок ниже
     const jumpPressed = controllable && this.actions.justPressed("jump")
@@ -202,6 +258,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     )
     body.setMaxVelocityY(tuning.maxFallSpeed)
 
+    // Удар начинается оттуда, где меч: из-за спины, как в беге, — снизу вверх, спереди —
+    // сверху вниз
+    const attackPressed = controllable && this.actions.justPressed("attack")
+    const firstCut = this.swordBehind ? "up" : "down"
+    if (this.sword.update(delta, attackPressed, firstCut, swordTuning)) {
+      this.struck.clear()
+      if (this.fsm.state !== "attack") this.fsm.transition("attack")
+    }
+
     this.updateHitEffects(delta)
     this.fsm.update(delta / 1000)
   }
@@ -220,7 +285,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       -healthTuning.knockbackY,
     )
     this.stunLeft = healthTuning.stunMs
-    this.flashLeft = HIT_FLASH_MS
+    this.hitFlash.start()
     this.fsm.transition("hurt")
     return true
   }
@@ -253,14 +318,27 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.fsm.transition("fall")
   }
 
+  /**
+   * Кадр удара: рука и меч — по фазе взмаха, ноги — по движению. Теги: strike — с места,
+   * runStrike — на бегу, airStrike — в воздухе, у каждого Down (сверху вниз) и Up (снизу вверх).
+   * Кадры у всех шести совпадают, поэтому посреди взмаха ноги могут смениться
+   */
+  private showStrike(): void {
+    const { blocked, velocity } = this.body
+    const legs = !blocked.down
+      ? "airStrike"
+      : velocity.x * this.facing > RUN_STRIKE_SPEED
+        ? "runStrike"
+        : "strike"
+    const { frames } = this.anims.get(
+      legs + (this.sword.cut === "down" ? "Down" : "Up"),
+    )
+    this.anims.setCurrentFrame(frames[this.sword.frame(STRIKE_FRAMES)])
+  }
+
   /** Белая вспышка в момент попадания, потом мигание, пока герой неуязвим */
   private updateHitEffects(delta: number): void {
-    this.flashLeft = Math.max(0, this.flashLeft - delta)
-    if (this.flashLeft > 0) {
-      this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
-    } else {
-      this.clearTint()
-    }
+    this.hitFlash.update(delta)
     const blinking =
       this.health.invulnerableMs > 0 &&
       Math.floor(this.health.invulnerableMs / BLINK_MS) % 2 === 1

@@ -2,7 +2,7 @@
 // грудь и живот. Доспех зелёный с золотом: наплечники, наручи, щитки на голенях, под поясом
 // с круглой пряжкой — юбка и полотнище. В руках зелёный световой меч.
 // Облик взят с картинки @notes/references/panda/images.jpg.
-// Кадры 80×48, фигура по центру, смотрит вправо.
+// Кадры 96×64, фигура по центру у нижнего края, смотрит вправо.
 //
 // Корпус развёрнут к зрителю в три четверти: правые рука и нога — ближние, на картинке они
 // слева; левые — дальние, справа, темнее и частично за корпусом. Позы стоят на скелете
@@ -11,15 +11,19 @@ import { add, bone, drawRows, joint, limb, mix } from "./figure.mjs"
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
 import { STEEL } from "./palette.mjs"
 
-export const FRAME = { width: 80, height: 48 }
+export const FRAME = { width: 96, height: 64 }
 const FW = FRAME.width
 const FH = FRAME.height
 
-// Координаты частей ниже заданы для фигуры шириной 32 px; в кадре 80 она сдвинута вправо на OX
-// и стоит ровно по центру. Запас по бокам — под клинок, наклонённый вперёд или отведённый назад
+// Координаты частей ниже заданы для фигуры 32×48; в кадре 96×64 она сдвинута на OX вправо
+// и на OY вниз: стоит ровно по центру, стопы на нижнем краю. Запас по бокам и сверху — под взмах
+// меча
 const OX = (FW - 32) / 2
+const OY = FH - 48
+/** Кадров в ряду листа: в одну строку он вышел бы шире 4096 px — предела старых видеокарт */
+const COLUMNS = 12
 
-const { Layer, composite } = frameLayers(FW, FH, OX)
+const { Layer, composite } = frameLayers(FW, FH, OX, OY)
 
 // ---------- цвета ----------
 
@@ -98,6 +102,12 @@ const SNARL_FACE = [
   ".abbcc221mrrrrrrm.",
   "..abbc322mwmmmwm..",
   ...SHUT_FACE.slice(15),
+]
+/** Рычит, глаза открыты: в ударе */
+const ROAR_FACE = [
+  ...FACE.slice(0, 12),
+  ...SNARL_FACE.slice(12, 15),
+  ...FACE.slice(15),
 ]
 // Борода — клин от угла рта к острому концу. Над ней светлая губа, вокруг светлые шея и грудь:
 // без них борода похожа на тень под мордой или на открытую пасть
@@ -483,9 +493,9 @@ const SWORD = {
 /**
  * Световой меч: hand — кулак, который стоит в точке heldAt, angle — направление клинка
  * в градусах (0 — вперёд, 90 — вверх). Клинок — капсула: белая сердцевина, зелёные края
- * и свечение вместо контура
+ * и свечение вместо контура. visible — какая доля клинка видна: меньше 1 — он повёрнут к зрителю
  */
-function sword(hand, heldAt, angle) {
+function sword(hand, heldAt, angle, visible = 1) {
   const a = (angle * Math.PI) / 180
   const dir = [Math.cos(a), -Math.sin(a)]
   const at = (k) => [
@@ -506,7 +516,7 @@ function sword(hand, heldAt, angle) {
 
   const blade = new Layer({ edge: SABER.glow, soft: true })
   const root = at(SWORD.emitter + 0.6)
-  const tip = at(SWORD.tip)
+  const tip = at(SWORD.emitter + (SWORD.tip - SWORD.emitter) * visible)
   for (
     let y = Math.floor(Math.min(root[1], tip[1])) - 2;
     y <= Math.max(root[1], tip[1]) + 2;
@@ -523,6 +533,53 @@ function sword(hand, heldAt, angle) {
     }
   }
   return { hilt, blade, axis: [root, tip], lower: at(SWORD.lower) }
+}
+
+/** След клинка: у клинка плотный, к хвосту гаснет. Первый цвет — внешний край дуги */
+const TRAIL = [
+  { from: 0.6, colors: [SABER.core, SABER.edge, "#5ef06eb0"] },
+  { from: 0.28, colors: [SABER.edge, "#5ef06e90", "#4fe06460"] },
+  { from: 0, colors: ["#5ef06e90", "#4fe06450", "#4fe06430"] },
+]
+/**
+ * След удара — серп вдоль дуги, по которой прошёл клинок: у клинка он толщиной width, к хвосту
+ * сходит на нет. axis и angle — сам клинок, radius — радиус дуги, sweep — её длина в градусах:
+ * + клинок пришёл сверху, − снизу. squash сжимает дугу по высоте, чтобы она не уходила под
+ * землю, fade — на сколько ступеней след уже погас
+ */
+function trailPart(
+  axis,
+  angle,
+  { radius, sweep, width, squash = 1, fade = 0 },
+) {
+  const layer = new Layer({ edge: null })
+  const a = (angle * Math.PI) / 180
+  // клинок лежит на радиусе дуги, его кончик — на самой дуге
+  const [tx, ty] = axis[1]
+  const [cx, cy] = [
+    tx - Math.cos(a) * radius,
+    ty + Math.sin(a) * radius * squash,
+  ]
+  const start = (Math.atan2(Math.sin(a), Math.cos(a)) * 180) / Math.PI
+  for (let y = Math.floor(cy - radius); y <= cy + radius; y++) {
+    for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
+      const [ex, ey] = [x - cx, (cy - y) / squash]
+      const passed = (Math.atan2(ey, ex) * 180) / Math.PI - start
+      const t = 1 - passed / sweep // 1 у клинка, 0 на конце хвоста
+      if (t < 0 || t > 1) continue
+      const depth = radius - Math.hypot(ex, ey)
+      const thick = width * Math.sin((Math.min(1, t * 1.15) * Math.PI) / 2)
+      if (depth < 0 || depth > thick) continue
+      const band = TRAIL[TRAIL.findIndex(({ from }) => t >= from) + fade]
+      if (band)
+        layer.set(
+          x,
+          y,
+          band.colors[depth < 1.1 ? 0 : depth < thick * 0.55 ? 1 : 2],
+        )
+    }
+  }
+  return layer
 }
 
 /** Расстояние от точки до отрезка */
@@ -569,8 +626,12 @@ const TURN = {
  *   face               таблица морды
  *   beard              насколько конец бороды отстаёт от головы, px: − назад, + вперёд
  *   saber              направление клинка, градусы: 0 — вперёд, 90 — вверх
+ *   visible            какая доля клинка видна, если он повёрнут к зрителю; нет — весь
+ *   trail              след клинка в ударе, см. trailPart
  *   grip               верхний кулак при хвате двумя руками; локти сгибаются сами
  *   hand               кулак с мечом, если меч в одной ближней руке; локоть сгибается сам
+ *   arm                то же в ударе, но рука задана углами плеча и предплечья от вертикали
+ *                      вниз, + вперёд: кулак и меч идут за плечом
  *   far                свободная дальняя рука: углы плеча и предплечья от вертикали вниз,
  *                      + вперёд
  *   nearFoot, farFoot  щиколотка [x, y] и положение лапы из PAWS
@@ -683,6 +744,171 @@ const AIR = {
     cloth: { angle: 214, back: 188, wave: 1 },
   },
 }
+
+// ---------- удары ----------
+
+// Удара два: сверху вниз (down) и снизу вверх (up). В серии они чередуются: один начинается
+// там, где кончился другой. Рука, меч и корпус у каждого всегда одни и те же, а ноги — по
+// движению: с места, на бегу или в воздухе. Кадров семь: два — замах, два — клинок достаёт врага,
+// три — возврат меча. По кадрам все варианты совпадают: игра меняет ноги посреди взмаха.
+// lean — наклон груди вперёд, остальное — поля позы. Длительность фаз задаёт swordTuning
+const CUTS = {
+  down: [
+    { arm: [-70, -160], saber: 130, lean: [-1, 0], turn: 0.2, far: [40, 85] },
+    {
+      arm: [-115, 175],
+      saber: 158,
+      lean: [-1.6, 0],
+      turn: 0.1,
+      far: [55, 100],
+    },
+    {
+      arm: [88, 80],
+      saber: 12,
+      lean: [2.6, 0.2],
+      turn: 0.8,
+      far: [-30, 0],
+      trail: { radius: 39, sweep: 132, width: 14 },
+    },
+    {
+      arm: [70, 64],
+      saber: -24,
+      lean: [3, 0.4],
+      turn: 0.9,
+      far: [-42, -10],
+      trail: { radius: 39, sweep: 96, width: 9, fade: 1 },
+    },
+    { arm: [64, 58], saber: -22, lean: [2.8, 0.4], turn: 0.9, far: [-38, -8] },
+    { arm: [44, 66], saber: 2, lean: [1.6, 0.2], turn: 0.6, far: [-10, 30] },
+    { arm: [35, 75], saber: 24, lean: [0.6, 0], turn: 0.3, far: [15, 60] },
+  ],
+  up: [
+    {
+      arm: [-45, -40],
+      saber: 178,
+      lean: [-0.6, 0.2],
+      turn: 0.4,
+      far: [40, 85],
+    },
+    { arm: [-48, -38], saber: 188, lean: [0, 0.4], turn: 0.4, far: [55, 100] },
+    {
+      arm: [74, 86],
+      saber: 10,
+      lean: [2.4, 0.2],
+      turn: 0.8,
+      far: [-30, 0],
+      trail: { radius: 39, sweep: -118, width: 13, squash: 0.44 },
+    },
+    {
+      arm: [96, 112],
+      saber: 46,
+      lean: [2.6, -0.4],
+      turn: 0.9,
+      far: [-42, -10],
+      trail: { radius: 39, sweep: -84, width: 9, squash: 0.8, fade: 1 },
+    },
+    { arm: [96, 120], saber: 58, lean: [2.4, -0.4], turn: 0.9, far: [-38, -8] },
+    { arm: [80, 104], saber: 52, lean: [1.6, 0], turn: 0.6, far: [-10, 30] },
+    { arm: [55, 88], saber: 42, lean: [0.6, 0], turn: 0.3, far: [15, 60] },
+  ],
+}
+/** Последние два кадра удара на бегу: меч уходит низом за спину, туда же, где он в беге */
+const SHEATHE = [
+  { arm: [-32, 78], saber: -52, visible: 0.4, far: [10, 50] },
+  { arm: [-38, -14], saber: 176, far: [30, 90] },
+]
+
+// Стоя — выпад: дальняя нога шагает вперёд, ближняя толкает
+const LUNGE = [
+  {
+    body: [-0.5, 0.3],
+    nearFoot: [7.4, 44, "flat"],
+    farFoot: [24.2, 44, "flat"],
+    cloth: { angle: 272, wave: 0 },
+  },
+  {
+    body: [-1, 0.8],
+    nearFoot: [7.4, 44, "flat"],
+    farFoot: [24, 43.4, "heel"],
+    cloth: { angle: 280, wave: 1 },
+  },
+  {
+    body: [2, 1.3],
+    nearFoot: [8.2, 43, "push"],
+    farFoot: [27.6, 44, "flat"],
+    cloth: { angle: 244, wave: 2 },
+  },
+  {
+    body: [2.3, 1.6],
+    nearFoot: [8.2, 43, "push"],
+    farFoot: [27.6, 44, "flat"],
+    cloth: { angle: 256, wave: 3 },
+  },
+  {
+    body: [2.2, 1.5],
+    nearFoot: [8.2, 43, "push"],
+    farFoot: [27.6, 44, "flat"],
+    cloth: { angle: 270, wave: 4 },
+  },
+  {
+    body: [1.4, 1],
+    nearFoot: [7.4, 44, "flat"],
+    farFoot: [26, 44, "flat"],
+    cloth: { angle: 276, wave: 5 },
+  },
+  {
+    body: [0.6, 0.5],
+    nearFoot: [7.4, 44, "flat"],
+    farFoot: [25, 44, "flat"],
+    cloth: { angle: 270, wave: 6 },
+  },
+]
+const shift = ([x, y], k) => [x * k, y * k]
+const upperBody = (cut, i) => {
+  const { lean: chest, ...rest } = CUTS[cut][i]
+  return {
+    ...rest,
+    chest,
+    head: [0.4 - chest[0] * 0.1, chest[1]],
+    face: i > 0 && i < 5 ? ROAR_FACE : FACE,
+    beard: i === 2 ? -1 : i === 3 ? 1 : 0,
+  }
+}
+const strikes = {
+  strike: (cut, i) => ({ ...LUNGE[i], ...upperBody(cut, i) }),
+  // Бег не прерывается: ноги и корпус идут по его кадрам, со второго по последний. После удара
+  // он продолжится с первого
+  runStrike: (cut, i) => {
+    const { body, chest, nearFoot, farFoot, cloth } = run[i + 1]
+    const upper = upperBody(cut, i)
+    return {
+      ...upper,
+      ...SHEATHE[i - 5],
+      body,
+      chest: add(chest, shift(upper.chest, 0.4)),
+      head: [0.8, 0],
+      turn: 1,
+      nearFoot,
+      farFoot,
+      cloth,
+    }
+  },
+  airStrike: (cut, i) => ({
+    ...upperBody(cut, i),
+    ...(i < 3 ? AIR.tuck : AIR.drop),
+    body: [0, -1],
+  }),
+}
+const strikePoses = Object.entries(strikes).flatMap(([name, at]) =>
+  [
+    ["Down", "down"],
+    ["Up", "up"],
+  ].flatMap(([suffix, cut]) =>
+    CUTS[cut].map((_, i) =>
+      pose({ tag: name + suffix, ms: 45, ...at(cut, i) }),
+    ),
+  ),
+)
 
 const POSES = [
   ...idle,
@@ -811,6 +1037,7 @@ const POSES = [
     farFoot: [25, 44, "flat"],
     cloth: { angle: 274, wave: 0.6 },
   }),
+  ...strikePoses,
 ]
 
 // ---------- сборка ----------
@@ -822,17 +1049,23 @@ function lean(shoulder, hand) {
   return mix(shoulder, hand, Math.min(lack, 2.4) / distance)
 }
 
-/** Расставляет руки и меч: рука с мечом — от кулака к плечу, свободная — от плеча к кулаку */
+/**
+ * Расставляет руки и меч: рука с мечом — от кулака к плечу, свободная и рука в ударе —
+ * от плеча к кулаку
+ */
 function armsAndSword(p, chest) {
   const shoulder = (side) =>
     add(SHOULDER[side], [TURN.shoulder[side] * p.turn, 0], chest)
+  // В ударе рука задана углами: сначала локоть и кулак, потом меч
+  const swing = p.arm && bone(shoulder("near"), p.arm[0], ARM.upper)
+  const held = swing ? bone(swing, p.arm[1], ARM.fore) : p.hand
   const saber = p.grip
     ? sword(p.grip, 0, p.saber)
-    : sword(p.hand, SWORD.single, p.saber)
+    : sword(held, SWORD.single, p.saber, p.visible)
 
-  const hand = p.grip ? saber.lower : p.hand
-  const near = lean(shoulder("near"), hand)
-  const elbow = joint(near, hand, ARM.upper, ARM.fore, -1)
+  const hand = p.grip ? saber.lower : held
+  const near = swing ? shoulder("near") : lean(shoulder("near"), hand)
+  const elbow = swing ?? joint(near, hand, ARM.upper, ARM.fore, -1)
 
   const far = shoulder("far")
   const k = p.grip ? FAR_ARM.grip + FAR_ARM.gripTurn * p.turn : FAR_ARM.free
@@ -858,11 +1091,12 @@ function drawPose(p) {
   const { angle, back, wave } = p.cloth
   const frontCloth = { angle, wave, length: 8.5 - 1.5 * p.turn, half: 2 }
   const backCloth = { angle: back, wave, length: 11.5, half: 2.4 }
-  // Сзади вперёд. Дальнее плечо — за корпусом. Свободная рука там же целиком, а при хвате двумя
-  // руками предплечье выходит вперёд из-под наплечника.
+  // Сзади вперёд. След клинка — позади всего. Дальнее плечо — за корпусом. Свободная рука там же
+  // целиком, а при хвате двумя руками предплечье выходит вперёд из-под наплечника.
   // Голова поверх ближнего плеча, но под наплечником: щека уходит за его край.
   // Рукоять между кулаками, клинок поверх всего
   const { frame, clipped } = composite([
+    ...(p.trail ? [trailPart(saber.axis, p.saber, p.trail)] : []),
     ...(back ? [clothPart("far", add([8.5, 32], p.body), backCloth)] : []),
     ...(twoHanded ? [] : [far.forearm, far.fist]),
     ...legParts("far", hip("far"), p.farFoot),
@@ -888,10 +1122,13 @@ function drawPose(p) {
   return { frame, clipped, axis: saber.axis }
 }
 
-/** Лист кадров в одну строку и JSON в формате экспорта Aseprite (json-array, имена кадров "0", "1", …) */
+/** Лист кадров и JSON в формате экспорта Aseprite (json-array, имена кадров "0", "1", …) */
 export function buildHero() {
-  const img = new Img(FW * POSES.length, FH)
-  const bladeColors = new Set(Object.values(SABER))
+  const img = new Img(FW * COLUMNS, FH * Math.ceil(POSES.length / COLUMNS))
+  const bladeColors = new Set([
+    ...Object.values(SABER),
+    ...TRAIL.flatMap(({ colors }) => colors),
+  ])
   const clipped = []
   POSES.forEach((p, i) => {
     const name = `${p.tag} (кадр ${i})`
@@ -906,11 +1143,11 @@ export function buildHero() {
       const x = key % FW
       const y = Math.floor(key / FW)
       img.set(
-        x + i * FW,
-        y,
+        x + (i % COLUMNS) * FW,
+        y + Math.floor(i / COLUMNS) * FH,
         bladeColors.has(color)
           ? color
-          : lit(color, distanceTo(drawn.axis, x - OX, y)),
+          : lit(color, distanceTo(drawn.axis, x - OX, y - OY)),
       )
     }
   })
@@ -920,5 +1157,5 @@ export function buildHero() {
       `hero: детали выходят за кадр ${FW}×${FH}: ${clipped.join(", ")}`,
     )
 
-  return { img, json: asepriteJson(POSES, FW, FH, "hero.png") }
+  return { img, json: asepriteJson(POSES, FW, FH, "hero.png", COLUMNS) }
 }

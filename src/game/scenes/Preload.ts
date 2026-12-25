@@ -34,6 +34,7 @@ export class Preload extends Phaser.Scene {
       "sprites/bandit.json",
     )
     this.load.image(ASSETS.dagger, "sprites/dagger.png")
+    this.load.aseprite(ASSETS.hit, "sprites/hit.png", "sprites/hit.json")
     this.load.aseprite(
       ASSETS.checkpoint,
       "sprites/checkpoint.png",
