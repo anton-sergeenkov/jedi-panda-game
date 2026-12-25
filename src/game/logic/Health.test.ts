@@ -70,4 +70,46 @@ describe("Health", () => {
     expect(health.dead).toBe(true)
     expect(health.invulnerableMs).toBe(0)
   })
+
+  it("сердце из ящика возвращает одно очко, но не больше полного здоровья", () => {
+    expect(health.heal()).toBe(false)
+    health.lose(0)
+    health.lose(0)
+    expect(health.heal()).toBe(true)
+    expect(health.current).toBe(2)
+    expect(health.heal()).toBe(true)
+    expect(health.heal()).toBe(false)
+    expect(health.current).toBe(3)
+  })
+
+  it("побеждённого сердце не воскрешает", () => {
+    for (let i = 0; i < 3; i++) health.lose(0)
+    expect(health.heal()).toBe(false)
+    expect(health.dead).toBe(true)
+  })
+
+  it("щит защищает от оружия, пока не кончится его время", () => {
+    health.protect(5000)
+    health.update(4999)
+    expect(health.protectedMs).toBe(1)
+    expect(health.hit(INVULNERABLE_MS)).toBe(false)
+    expect(health.current).toBe(3)
+    health.update(1)
+    expect(health.hit(INVULNERABLE_MS)).toBe(true)
+    expect(health.current).toBe(2)
+  })
+
+  it("второй щит начинает время заново, а не складывает", () => {
+    health.protect(5000)
+    health.update(3000)
+    health.protect(5000)
+    expect(health.protectedMs).toBe(5000)
+  })
+
+  it("от пропасти щит не спасает, но и не пропадает", () => {
+    health.protect(5000)
+    health.lose(INVULNERABLE_MS)
+    expect(health.current).toBe(2)
+    expect(health.protectedMs).toBe(5000)
+  })
 })

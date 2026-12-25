@@ -22,6 +22,15 @@
       "name": "checkpoint",
       "type": "class",
       "useAs": ["object"]
+    },
+    {
+      "color": "#ffd0823a",
+      "drawFill": true,
+      "id": 3,
+      "members": [],
+      "name": "crate",
+      "type": "class",
+      "useAs": ["object"]
     }
   ]
 }

@@ -98,6 +98,33 @@ const BANDITS = [18, 73, 158, 232, 286]
 /** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая половина */
 const CHECKPOINTS = [137]
 
+/** Сторона ящика, px */
+const CRATE = 28
+/**
+ * Ящики: [колонка, строка поверхности, сколько друг на друге]. Колонка — середина ящика: он стоит
+ * на ней и на соседней слева. Первый — за спиной у героя на старте, а на дороге к первому
+ * разбойнику ящиков нет. Ящик могут не разбить, а перепрыгнуть, и полный прыжок не должен кончаться
+ * у края ямы: на земле от ящика до неё не меньше 9 тайлов, а на мостках перед ямой ящик сдвинут
+ * на полколонки и свешивается с левого края: встать слева от него и оттолкнуться негде
+ */
+const CRATES = [
+  [1, 19, 1],
+  [36, 19, 1],
+  [40, 16, 1],
+  [63, 14, 1],
+  [69, 19, 1],
+  [98, 13, 1],
+  [124, 19, 2],
+  [144, 19, 1],
+  [153, 19, 1],
+  [182.5, 10, 1],
+  [228, 19, 1],
+  [230, 13, 1],
+  [251, 17, 1],
+  [264.5, 15, 1],
+  [282, 19, 1],
+]
+
 export function buildLevel01() {
   const terrain = Array.from({ length: HEIGHT }, () =>
     new Array(WIDTH).fill(null),
@@ -346,27 +373,15 @@ export function buildLevel01() {
     visible: true,
   })
   const middle = (column) => column * TILE + TILE / 2
+  const crates = CRATES.flatMap(([c, row, count]) =>
+    Array.from({ length: count }, (_, i) => [c * TILE, row * TILE - i * CRATE]),
+  )
   const objects = [
-    point(
-      1,
-      "spawn",
-      "",
-      middle(SPAWN_COLUMN),
-      surface(SPAWN_COLUMN) * TILE - 30,
-    ),
-    ...BANDITS.map((c, i) =>
-      point(i + 2, "", "bandit", middle(c), surface(c) * TILE),
-    ),
-    ...CHECKPOINTS.map((c, i) =>
-      point(
-        BANDITS.length + i + 2,
-        "",
-        "checkpoint",
-        c * TILE,
-        surface(c) * TILE,
-      ),
-    ),
-  ]
+    ["spawn", "", middle(SPAWN_COLUMN), surface(SPAWN_COLUMN) * TILE - 30],
+    ...BANDITS.map((c) => ["", "bandit", middle(c), surface(c) * TILE]),
+    ...CHECKPOINTS.map((c) => ["", "checkpoint", c * TILE, surface(c) * TILE]),
+    ...crates.map(([x, y]) => ["", "crate", x, y]),
+  ].map(([name, type, x, y], i) => point(i + 1, name, type, x, y))
   const tileLayer = (id, name, data) => ({
     id,
     name,

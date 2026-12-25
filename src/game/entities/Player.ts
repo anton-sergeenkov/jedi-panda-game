@@ -3,18 +3,28 @@ import { ASSETS } from "../constants"
 import { Health } from "../logic/Health"
 import { JumpAssist } from "../logic/JumpAssist"
 import { approach, slideDirection } from "../logic/movement"
+import { ShurikenThrow } from "../logic/ShurikenThrow"
 import { StateMachine } from "../logic/StateMachine"
 import { strikeArea, type Box } from "../logic/strikeArea"
+import { Supply } from "../logic/Supply"
 import { SwordStrike } from "../logic/SwordStrike"
 import type { InputActions } from "../systems/InputActions"
-import { healthTuning, playerTuning as tuning, swordTuning } from "../tuning"
+import {
+  healthTuning,
+  playerTuning as tuning,
+  shurikenTuning,
+  swordTuning,
+} from "../tuning"
 import { HitFlash } from "./HitFlash"
+import { ShieldAura } from "./ShieldAura"
 
 /**
- * Совпадают с тегами анимаций в hero.aseprite. У jump и fall есть ещё runJump и runFall —
- * то же самое в прыжке с разбега. У attack тегов шесть, см. showStrike
+ * Совпадают с тегами анимаций в hero.json. У jump и fall есть ещё runJump и runFall —
+ * то же самое в прыжке с разбега. У attack тегов шесть, у throw — четыре, см. showStrike
+ * и showThrow
  */
-export type PlayerState = "idle" | "run" | "jump" | "fall" | "attack" | "hurt"
+export type PlayerState =
+  "idle" | "run" | "jump" | "fall" | "attack" | "throw" | "hurt"
 
 /**
  * Хитбокс уже спрайта 96×64 и стоит по центру кадра: наплечники и меч не цепляются
@@ -31,24 +41,38 @@ const RUN_ANIMATION_SPEED = 156
 
 /** Сколько кадров удара приходится на каждую его фазу (CUTS в tools/art/hero.mjs) */
 const STRIKE_FRAMES = { windUp: 2, hit: 2, recover: 3 }
-/** Быстрее этого вперёд, px/с, герой бьёт на бегу, медленнее — с места, выпадом */
-const RUN_STRIKE_SPEED = 60
+/** Быстрее этого вперёд, px/с, герой бьёт и бросает на бегу, медленнее — с места, выпадом */
+const RUN_ATTACK_SPEED = 60
 /** Насколько высоко от стоп достаёт клинок, px: чуть выше головы */
 const STRIKE_HEIGHT = 46
 
+/** Сколько кадров броска приходится на каждую его фазу (THROW в tools/art/hero.mjs) */
+const THROW_FRAMES = { windUp: 2, recover: 3 }
+/**
+ * Откуда вылетает сюрикен: от середины героя вперёд и от стоп вверх, px. По высоте это вытянутая
+ * рука, а по ширине — сам герой: за вытянутой рукой уже может быть стена
+ */
+const THROW_FROM = { x: 8, y: -24 }
+
 /** Период мигания во время неуязвимости */
 const BLINK_MS = 70
+
+/** Бросок сюрикена: из точки x, y в сторону direction (1 — вправо, −1 — влево) */
+export type ThrowShuriken = (x: number, y: number, direction: number) => void
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body
 
   readonly health = new Health(healthTuning.maxHealth)
+  readonly shurikens = new Supply(shurikenTuning.max)
 
   private readonly actions: InputActions
+  private readonly throwShuriken: ThrowShuriken
   private readonly jumpAssist = new JumpAssist()
   private readonly sword = new SwordStrike()
   /** Кого этот взмах уже задел: одного врага он ранит один раз */
   private readonly struck = new Set<object>()
+  private readonly shurikenThrow = new ShurikenThrow()
   private readonly hitFlash = new HitFlash(this)
   private readonly fsm: StateMachine<PlayerState>
   /** Высота поверхности, на которой стоит герой; в прыжке — той, с которой он оторвался */
@@ -66,11 +90,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     x: number,
     y: number,
     actions: InputActions,
+    throwShuriken: ThrowShuriken,
   ) {
     super(scene, x, y, ASSETS.hero)
     this.actions = actions
+    this.throwShuriken = throwShuriken
     // До первого приземления — точка появления
     this.ground = y
+    // Контур щита — до самого героя, чтобы оказаться под ним
+    new ShieldAura(this, () => this.health.protectedMs)
     scene.add.existing(this)
     scene.physics.add.existing(this)
     this.setOrigin(ORIGIN.x, ORIGIN.y)
@@ -151,6 +179,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           exit: () => this.sword.cancel(),
           update: () => {
             if (this.sword.striking) this.showStrike()
+            else return grounded() ? landed() : airborne()
+          },
+        },
+        // Бросок сюрикена. Движение он тоже не прерывает, а меч остаётся там же, где был
+        throw: {
+          // Кадр выбирает showThrow
+          enter: () => this.anims.stop(),
+          exit: () => this.shurikenThrow.cancel(),
+          update: () => {
+            if (this.shurikenThrow.throwing) this.showThrow()
             else return grounded() ? landed() : airborne()
           },
         },
@@ -235,7 +273,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         ),
       )
     }
-    if (direction !== 0 && canTurn) this.setFlipX(direction < 0)
+    if (direction !== 0 && canTurn && direction !== this.facing) {
+      this.setFlipX(direction < 0)
+      // Рука вытянута вслед сюрикену, а он улетел в другую сторону
+      this.shurikenThrow.lowerHand()
+    }
 
     // Прыжок с coyote time и буфером; отпустил кнопку раньше — прыжок ниже
     const jumpPressed = controllable && this.actions.justPressed("jump")
@@ -258,15 +300,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     )
     body.setMaxVelocityY(tuning.maxFallSpeed)
 
-    // Удар начинается оттуда, где меч: из-за спины, как в беге, — снизу вверх, спереди —
-    // сверху вниз
-    const attackPressed = controllable && this.actions.justPressed("attack")
-    const firstCut = this.swordBehind ? "up" : "down"
-    if (this.sword.update(delta, attackPressed, firstCut, swordTuning)) {
-      this.struck.clear()
-      if (this.fsm.state !== "attack") this.fsm.transition("attack")
-    }
-
+    this.updateAttacks(delta, controllable)
     this.updateHitEffects(delta)
     this.fsm.update(delta / 1000)
   }
@@ -274,7 +308,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /**
    * Попадание (сейчас — только кинжалом); fromX — откуда пришёл удар, туда герой и
    * смотрит, а отбрасывает его в другую сторону. Возвращает true, если попадание засчитано:
-   * во время неуязвимости оно не считается
+   * во время неуязвимости и под щитом оно не считается
    */
   hurt(fromX: number): boolean {
     if (!this.health.hit(healthTuning.invulnerableMs)) return false
@@ -319,21 +353,84 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
+   * Удар мечом и бросок сюрикена. Одновременно они не идут: начатый замах доводится до конца,
+   * а нажатие другой кнопки ждёт. Возврат руки или меча следующее действие прерывает
+   */
+  private updateAttacks(delta: number, controllable: boolean): void {
+    const pressed = (action: "attack" | "throw") =>
+      controllable && this.actions.justPressed(action)
+
+    // Удар начинается оттуда, где меч: из-за спины, как в беге, — снизу вверх, спереди —
+    // сверху вниз
+    const strikeStarted = this.sword.update(
+      delta,
+      pressed("attack"),
+      this.swordBehind ? "up" : "down",
+      swordTuning,
+      !this.shurikenThrow.windingUp,
+    )
+    if (strikeStarted) {
+      this.struck.clear()
+      if (this.fsm.state !== "attack") this.fsm.transition("attack")
+    }
+
+    const handFree = !this.sword.striking || this.sword.phase === "recover"
+    const step = this.shurikenThrow.update(
+      delta,
+      pressed("throw"),
+      handFree && !this.shurikens.empty,
+      shurikenTuning,
+    )
+    if (step === "windUp" && this.fsm.state !== "throw") {
+      this.fsm.transition("throw")
+    }
+    if (step === "release" && this.shurikens.take()) {
+      this.throwShuriken(
+        this.body.center.x + THROW_FROM.x * this.facing,
+        this.body.bottom + THROW_FROM.y,
+        this.facing,
+      )
+    }
+  }
+
+  /** Герой бежит туда, куда смотрит: ноги в ударе и броске — как в беге */
+  private get runningForward(): boolean {
+    return this.body.velocity.x * this.facing > RUN_ATTACK_SPEED
+  }
+
+  /**
    * Кадр удара: рука и меч — по фазе взмаха, ноги — по движению. Теги: strike — с места,
    * runStrike — на бегу, airStrike — в воздухе, у каждого Down (сверху вниз) и Up (снизу вверх).
    * Кадры у всех шести совпадают, поэтому посреди взмаха ноги могут смениться
    */
   private showStrike(): void {
-    const { blocked, velocity } = this.body
-    const legs = !blocked.down
+    const legs = !this.body.blocked.down
       ? "airStrike"
-      : velocity.x * this.facing > RUN_STRIKE_SPEED
+      : this.runningForward
         ? "runStrike"
         : "strike"
     const { frames } = this.anims.get(
       legs + (this.sword.cut === "down" ? "Down" : "Up"),
     )
     this.anims.setCurrentFrame(frames[this.sword.frame(STRIKE_FRAMES)])
+  }
+
+  /**
+   * Кадр броска: рука — по фазе, ноги — по движению, меч — там, где был. Теги: throw — с места,
+   * runThrow — на бегу, airThrow и runAirThrow — в воздухе с мечом впереди и позади
+   */
+  private showThrow(): void {
+    const grounded = this.body.blocked.down
+    if (grounded) this.swordBehind = this.runningForward
+    const legs = grounded
+      ? this.swordBehind
+        ? "runThrow"
+        : "throw"
+      : this.swordBehind
+        ? "runAirThrow"
+        : "airThrow"
+    const { frames } = this.anims.get(legs)
+    this.anims.setCurrentFrame(frames[this.shurikenThrow.frame(THROW_FRAMES)])
   }
 
   /** Белая вспышка в момент попадания, потом мигание, пока герой неуязвим */

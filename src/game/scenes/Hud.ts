@@ -6,11 +6,29 @@ import {
   HEART,
   REGISTRY,
   SCENES,
+  SHURIKEN_ICON,
 } from "../constants"
 
-/** Отступ HUD от края экрана и расстояние между сердцами */
+/** Отступ HUD от края экрана и расстояния между значками: в ряду и между рядами */
 const MARGIN = 8
-const HEART_GAP = 2
+const ICON_GAP = 2
+const ROW_GAP = 3
+
+/** Ряды значков сверху вниз. value и max — ключи registry: сколько полных и сколько всего */
+const ROWS = [
+  {
+    texture: ASSETS.health,
+    icon: HEART,
+    value: REGISTRY.health,
+    max: REGISTRY.maxHealth,
+  },
+  {
+    texture: ASSETS.shurikenIcon,
+    icon: SHURIKEN_ICON,
+    value: REGISTRY.shurikens,
+    max: REGISTRY.maxShurikens,
+  },
+]
 
 const LEVEL = { number: "Уровень 1", name: "Бамбуковый храм" }
 
@@ -24,12 +42,11 @@ const DIM = { color: 0x0d0c10, alpha: 0.55 }
 
 /**
  * HUD поверх уровня. Работает параллельно с Level: не двигается вместе с камерой и не замирает
- * на паузе. Здоровье берёт из registry: Level пишет, HUD перерисовывается по событию changedata.
- * Название уровня видно только на старте и на паузе. Затемняет паузу тоже HUD, а не React:
- * так сердца и название остаются яркими
+ * на паузе. Сердца и сюрикены берёт из registry: Level пишет, HUD перерисовывается по событию
+ * changedata. Название уровня видно только на старте и на паузе. Затемняет паузу тоже HUD,
+ * а не React: так значки и название остаются яркими
  */
 export class Hud extends Phaser.Scene {
-  private hearts: Phaser.GameObjects.Image[] = []
   private title!: Phaser.GameObjects.Container
   private dim!: Phaser.GameObjects.Rectangle
 
@@ -43,16 +60,12 @@ export class Hud extends Phaser.Scene {
       .setOrigin(0, 0)
       .setVisible(false)
 
-    const max =
-      (this.registry.get(REGISTRY.maxHealth) as number | undefined) ?? 0
-    this.hearts = Array.from({ length: max }, (_, i) =>
-      this.add
-        .image(MARGIN + i * (HEART.width + HEART_GAP), MARGIN, ASSETS.health)
-        .setOrigin(0, 0),
-    )
-    this.showHealth(
-      (this.registry.get(REGISTRY.health) as number | undefined) ?? max,
-    )
+    let y = MARGIN
+    const unsubscribe = ROWS.map((row) => {
+      const off = this.addRow(y, row)
+      y += row.icon.height + ROW_GAP
+      return off
+    })
 
     this.title = this.add.container(0, TITLE.introY, [
       this.centeredText(0, ASSETS.fontText, LEVEL.number, TITLE.number),
@@ -68,14 +81,11 @@ export class Hud extends Phaser.Scene {
     })
 
     // registry и события уровня переживают HUD: подписки снимаем вместе с ним
-    const healthChanged = `changedata-${REGISTRY.health}`
-    const onHealth = (_parent: unknown, value: number) => this.showHealth(value)
     const level = this.scene.get(SCENES.level).events
-    this.registry.events.on(healthChanged, onHealth)
     level.on(Phaser.Scenes.Events.PAUSE, this.showPause, this)
     level.on(Phaser.Scenes.Events.RESUME, this.hidePause, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.registry.events.off(healthChanged, onHealth)
+      unsubscribe.forEach((off) => off())
       level.off(Phaser.Scenes.Events.PAUSE, this.showPause, this)
       level.off(Phaser.Scenes.Events.RESUME, this.hidePause, this)
     })
@@ -104,9 +114,24 @@ export class Hud extends Phaser.Scene {
     return label.setX(Math.round((GAME_WIDTH - label.width) / 2))
   }
 
-  private showHealth(health: number): void {
-    this.hearts.forEach((heart, i) =>
-      heart.setFrame(i < health ? HEART.full : HEART.empty),
+  /** Ряд значков, который сам следит за registry. Возвращает функцию отписки */
+  private addRow(
+    y: number,
+    { texture, icon, value, max }: (typeof ROWS)[number],
+  ): () => void {
+    const count = (key: string) =>
+      (this.registry.get(key) as number | undefined) ?? 0
+    const icons = Array.from({ length: count(max) }, (_, i) =>
+      this.add
+        .image(MARGIN + i * (icon.width + ICON_GAP), y, texture)
+        .setOrigin(0, 0),
     )
+    const show = () =>
+      icons.forEach((image, i) =>
+        image.setFrame(i < count(value) ? icon.full : icon.empty),
+      )
+    show()
+    this.registry.events.on(`changedata-${value}`, show)
+    return () => this.registry.events.off(`changedata-${value}`, show)
   }
 }

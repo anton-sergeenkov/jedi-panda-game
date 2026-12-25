@@ -22,8 +22,12 @@ export const ASSETS = {
   bandit: "bandit",
   dagger: "dagger",
   hit: "hit",
+  shuriken: "shuriken",
+  crate: "crate",
+  items: "items",
   checkpoint: "checkpoint",
   health: "health",
+  shurikenIcon: "shuriken-icon",
   fontText: "font-text",
   fontTitle: "font-title",
   tileset: "tileset-temple",
@@ -34,11 +38,19 @@ export const ASSETS = {
   bgBamboo: "bg-bamboo",
 } as const
 
-/** Значки здоровья в HUD (tools/art/hud.mjs): кадры полного и пустого сердца */
+/** Значки HUD (tools/art/hud.mjs): кадры полного и пустого сердца, целого и потраченного сюрикена */
 export const HEART = { width: 11, height: 10, full: 0, empty: 1 } as const
+export const SHURIKEN_ICON = {
+  width: 11,
+  height: 11,
+  full: 0,
+  empty: 1,
+} as const
 
 /** Ключи в registry игры: Level пишет, Hud читает и перерисовывается по changedata */
 export const REGISTRY = {
   health: "hero-health",
   maxHealth: "hero-max-health",
+  shurikens: "hero-shurikens",
+  maxShurikens: "hero-max-shurikens",
 } as const

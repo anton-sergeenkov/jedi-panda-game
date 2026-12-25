@@ -2,7 +2,7 @@
 // Персонажа рисует скрипт из папки версии, фон и опоры — нынешние генераторы из tools/art/.
 //   node @notes/heroes/screenshot.mjs @notes/heroes/panda/v2/hero.mjs
 // Сохраняет рядом со скриптом версии screenshot.png, а если у персонажа есть удары мечом —
-// ещё и strikes.png
+// ещё и strikes.png: на нём удары и бросок сюрикена
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { BG, buildBackgrounds } from "../../tools/art/backgrounds.mjs"
@@ -28,8 +28,8 @@ const CELL = 80
 const STRIKE_CELL = 91
 /** В прыжке и падении персонаж приподнят над опорой, px */
 const LIFT = { jump: 20, fall: 20, runJump: 20, runFall: 20 }
-/** Удары с места. На бегу и в воздухе (runStrike…, airStrike…) другие только ноги */
-const STRIKES = ["strikeDown", "strikeUp"]
+/** Атаки героя с места. На бегу и в воздухе (runStrike…, airThrow…) другие только ноги */
+const ATTACKS = ["strikeDown", "strikeUp", "throw"]
 
 const script = resolve(process.argv[2])
 const generator = await import(pathToFileURL(script))
@@ -117,7 +117,10 @@ const framesOf = ({ name, from, to }) =>
     lift: LIFT[name] ?? 0,
   }))
 const { frameTags } = json.meta
-const moves = frameTags.filter(({ name }) => !/strike/i.test(name))
+// Бросок есть и у разбойника, но у него он один и стоит среди остальных движений
+const hasStrikes = frameTags.some(({ name }) => name === "strikeDown")
+const isAttack = (name) => hasStrikes && /strike|throw/i.test(name)
+const moves = frameTags.filter(({ name }) => !isAttack(name))
 const run = moves.filter(({ name }) => name === "run").flatMap(framesOf)
 const others = moves.filter(({ name }) => name !== "run").flatMap(framesOf)
 
@@ -135,5 +138,7 @@ for (const frames of groups)
     rows.push(frames.slice(i, i + perRow))
 shoot("screenshot.png", rows, cell)
 
-const strikes = frameTags.filter(({ name }) => STRIKES.includes(name))
-if (strikes.length > 0) shoot("strikes.png", strikes.map(framesOf), STRIKE_CELL)
+if (hasStrikes) {
+  const attacks = frameTags.filter(({ name }) => ATTACKS.includes(name))
+  shoot("strikes.png", attacks.map(framesOf), STRIKE_CELL)
+}

@@ -1,6 +1,7 @@
-// HUD: значки здоровья героя — полное сердце и пустое, кадры 11×10 в одну строку
+// HUD: значки здоровья и сюрикенов. У каждого два кадра в одну строку: полный и пустой
 import { Img, frameLayers } from "./lib.mjs"
 import { RED } from "./palette.mjs"
+import { drawShuriken } from "./shuriken.mjs"
 
 export const HEART = { width: 11, height: 10 }
 
@@ -13,6 +14,8 @@ const PAL = {
   D: "#3a2a33", // пустое сердце
   d: "#2a1f27",
 }
+/** Пустой сюрикен — тех же тонов, что и пустое сердце */
+const SPENT = { light: PAL.D, dark: PAL.d, tip: PAL.D, hole: PAL.o }
 
 // Сердце 9×8 без контура. Свет справа сверху, как в мире игры
 const FULL = [
@@ -36,6 +39,20 @@ export function buildHealthIcons() {
     const { frame } = composite([new Layer().ascii(rows, 0, 1)])
     for (const [key, c] of frame)
       img.set((key % w) + i * w, Math.floor(key / w), PAL[c])
+  })
+  return img
+}
+
+export const SHURIKEN = { width: 11, height: 11 }
+
+/** Лист из двух кадров: 0 — сюрикен в запасе, 1 — потраченный */
+export function buildShurikenIcons() {
+  const { width: w, height: h } = SHURIKEN
+  const img = new Img(w * 2, h)
+  ;[undefined, SPENT].forEach((tones, i) => {
+    const icon = new Img(w, h)
+    drawShuriken(icon, [5, 5], 22.5, tones, { tip: 4.9, notch: 2.2, hole: 0.8 })
+    img.blit(icon, i * w, 0)
   })
   return img
 }

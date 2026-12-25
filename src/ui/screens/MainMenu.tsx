@@ -57,6 +57,12 @@ export function MainMenu({ ready }: { ready: boolean }) {
         </dt>
         <dd>удар</dd>
         <dt>
+          <kbd>C</kbd>
+          <span>/</span>
+          <kbd>L</kbd>
+        </dt>
+        <dd>сюрикен</dd>
+        <dt>
           <kbd>Esc</kbd>
         </dt>
         <dd>пауза</dd>

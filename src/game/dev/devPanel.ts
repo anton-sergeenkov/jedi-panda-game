@@ -2,15 +2,18 @@ import type Phaser from "phaser"
 import { Pane, type FolderApi } from "tweakpane"
 import {
   banditTuning,
+  crateTuning,
   healthTuning,
   playerTuning,
+  shurikenTuning,
   swordTuning,
 } from "../tuning"
 import { debugInfo } from "./debugInfo"
 
 /**
- * Dev-панель: FPS, состояние и здоровье героя, параметры героя и противников на лету.
- * maxHealth героя и разбойника в панели нет: они применяются только при старте уровня.
+ * Dev-панель: FPS, состояние и здоровье героя, параметры героя, ящиков и противников на лету.
+ * maxHealth героя и разбойника и запаса сюрикенов в панели нет: они применяются только при старте
+ * уровня.
  * Показать или скрыть — клавиша ` (Ё). Возвращает функцию удаления панели.
  */
 export function createDevPanel(game: Phaser.Game): () => void {
@@ -78,6 +81,21 @@ export function createDevPanel(game: Phaser.Game): () => void {
   }
   sword.addBinding(swordTuning, "reach", { min: 16, max: 96, step: 1 })
   addCopyButton(sword, swordTuning)
+
+  const shuriken = pane.addFolder({ title: "shurikenTuning", expanded: false })
+  for (const key of ["windUpMs", "recoverMs", "bufferMs"] as const) {
+    shuriken.addBinding(shurikenTuning, key, { min: 10, max: 600, step: 5 })
+  }
+  shuriken.addBinding(shurikenTuning, "speed", { min: 50, max: 800, step: 5 })
+  shuriken.addBinding(shurikenTuning, "range", { min: 32, max: 800, step: 8 })
+  addCopyButton(shuriken, shurikenTuning)
+
+  const crate = pane.addFolder({ title: "crateTuning", expanded: false })
+  for (const key of ["heart", "shield", "shuriken", "empty"] as const) {
+    crate.addBinding(crateTuning, key, { min: 0, max: 100, step: 5 })
+  }
+  crate.addBinding(crateTuning, "shieldMs", { min: 0, max: 20000, step: 250 })
+  addCopyButton(crate, crateTuning)
 
   const health = pane.addFolder({ title: "healthTuning", expanded: false })
   health.addBinding(healthTuning, "invulnerableMs", {

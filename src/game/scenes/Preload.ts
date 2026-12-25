@@ -1,5 +1,5 @@
 import Phaser from "phaser"
-import { ASSETS, HEART, SCENES } from "../constants"
+import { ASSETS, HEART, SCENES, SHURIKEN_ICON } from "../constants"
 import { EventBus } from "../EventBus"
 
 const BAR = { width: 200, height: 6, color: 0xa3302a, border: 0xe8e4dc }
@@ -27,22 +27,28 @@ export class Preload extends Phaser.Scene {
 
     // Пути относительные (base: "./" в vite.config.ts): работают на любом хостинге
     this.load.setPath("assets")
-    this.load.aseprite(ASSETS.hero, "sprites/hero.png", "sprites/hero.json")
-    this.load.aseprite(
+    for (const sprite of [
+      ASSETS.hero,
       ASSETS.bandit,
-      "sprites/bandit.png",
-      "sprites/bandit.json",
-    )
-    this.load.image(ASSETS.dagger, "sprites/dagger.png")
-    this.load.aseprite(ASSETS.hit, "sprites/hit.png", "sprites/hit.json")
-    this.load.aseprite(
+      ASSETS.hit,
+      ASSETS.shuriken,
+      ASSETS.crate,
+      ASSETS.items,
       ASSETS.checkpoint,
-      "sprites/checkpoint.png",
-      "sprites/checkpoint.json",
-    )
+    ])
+      this.load.aseprite(
+        sprite,
+        `sprites/${sprite}.png`,
+        `sprites/${sprite}.json`,
+      )
+    this.load.image(ASSETS.dagger, "sprites/dagger.png")
     this.load.spritesheet(ASSETS.health, "ui/health.png", {
       frameWidth: HEART.width,
       frameHeight: HEART.height,
+    })
+    this.load.spritesheet(ASSETS.shurikenIcon, "ui/shuriken.png", {
+      frameWidth: SHURIKEN_ICON.width,
+      frameHeight: SHURIKEN_ICON.height,
     })
     for (const font of [ASSETS.fontText, ASSETS.fontTitle])
       this.load.bitmapFont(font, `ui/${font}.png`, `ui/${font}.xml`)

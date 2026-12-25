@@ -9,7 +9,8 @@
 // с постоянной длиной костей (figure.mjs), поэтому в движении руки и ноги не растягиваются
 import { add, bone, drawRows, joint, limb, mix } from "./figure.mjs"
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
-import { STEEL } from "./palette.mjs"
+import { INK, STEEL } from "./palette.mjs"
+import { shurikenPixels } from "./shuriken.mjs"
 
 export const FRAME = { width: 96, height: 64 }
 const FW = FRAME.width
@@ -582,6 +583,15 @@ function trailPart(
   return layer
 }
 
+/** Сюрикен в кулаке: зажат за лезвие, поэтому торчит из него вверх */
+const HELD_SHURIKEN = { tip: 3.7, notch: 1.6, hole: 0.5 }
+function heldShurikenPart([x, y]) {
+  const layer = new Layer({ edge: INK })
+  for (const [dx, dy, color] of shurikenPixels(22.5, undefined, HELD_SHURIKEN))
+    layer.set(x + dx + 1, y + dy - 4, color)
+  return layer
+}
+
 /** Расстояние от точки до отрезка */
 function distanceTo([a, b], x, y) {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
@@ -634,6 +644,7 @@ const TURN = {
  *                      вниз, + вперёд: кулак и меч идут за плечом
  *   far                свободная дальняя рука: углы плеча и предплечья от вертикали вниз,
  *                      + вперёд
+ *   shuriken           в свободной руке сюрикен
  *   nearFoot, farFoot  щиколотка [x, y] и положение лапы из PAWS
  *   cloth              полотнища под поясом: angle — куда висит переднее, back — заднее, если
  *                      его видно; 270 — вниз, 180 — назад; wave — фаза волны
@@ -910,6 +921,62 @@ const strikePoses = Object.entries(strikes).flatMap(([name, at]) =>
   ),
 )
 
+// ---------- бросок сюрикена ----------
+
+// Бросает свободная дальняя рука: замах над головой и рывок вперёд. Меч остаётся там, где был:
+// спереди, но опущен, чтобы не закрывать руку, или позади, как в беге. Кадров пять: два — замах,
+// с третьего сюрикена в руке уже нет. Ноги, как и в ударах, — по движению
+const THROW = [
+  { far: [125, 200], saber: 16, lean: [-0.8, 0], turn: 0.3, shuriken: true },
+  { far: [142, 212], saber: 2, lean: [-1.6, 0], turn: 0.3, shuriken: true },
+  { far: [94, 88], saber: -16, lean: [2.4, 0.2], turn: 0.7 },
+  { far: [66, 54], saber: -14, lean: [2, 0.2], turn: 0.6 },
+  { far: [36, 62], saber: 8, lean: [0.8, 0], turn: 0.3 },
+]
+const throwBody = (i) => {
+  const { lean: chest, ...rest } = THROW[i]
+  return {
+    ...rest,
+    chest,
+    head: [0.4 - chest[0] * 0.1, chest[1]],
+    face: i === 1 || i === 2 ? ROAR_FACE : FACE,
+    beard: i === 2 ? -1 : 0,
+  }
+}
+/** Рука с опущенным впереди мечом */
+const LOWERED = { hand: [21.5, 35.6] }
+const throws = {
+  throw: (i) => ({ ...LUNGE[[0, 1, 2, 5, 6][i]], ...throwBody(i), ...LOWERED }),
+  // Как и удар, бросок на бегу кончается последним кадром бега: дальше он идёт с первого
+  runThrow: (i) => {
+    const legs = run[i + 3]
+    const { far, shuriken, face, chest } = throwBody(i)
+    return {
+      ...legs,
+      far,
+      shuriken,
+      face,
+      chest: add(legs.chest, shift(chest, 0.4)),
+    }
+  },
+  airThrow: (i) => ({
+    ...throwBody(i),
+    ...LOWERED,
+    ...(i < 2 ? AIR.tuck : AIR.drop),
+    body: [0, -1],
+  }),
+  runAirThrow: (i) => ({
+    ...throwBody(i),
+    ...(i < 2 ? AIR.tuck : AIR.drop),
+    body: [0, -1],
+    saber: 196,
+    hand: [5.2, 35],
+  }),
+}
+const throwPoses = Object.entries(throws).flatMap(([tag, at]) =>
+  THROW.map((_, i) => pose({ ...at(i), tag, ms: 45 })),
+)
+
 const POSES = [
   ...idle,
   ...run,
@@ -1038,6 +1105,7 @@ const POSES = [
     cloth: { angle: 274, wave: 0.6 },
   }),
   ...strikePoses,
+  ...throwPoses,
 ]
 
 // ---------- сборка ----------
@@ -1078,7 +1146,10 @@ function armsAndSword(p, chest) {
     saber,
     shoulders: { near, far },
     near: armParts("near", near, elbow, hand, false),
-    far: armParts("far", far, farElbow, farHand, !p.grip),
+    far: {
+      ...armParts("far", far, farElbow, farHand, !p.grip && !p.shuriken),
+      hand: farHand,
+    },
   }
 }
 
@@ -1098,6 +1169,7 @@ function drawPose(p) {
   const { frame, clipped } = composite([
     ...(p.trail ? [trailPart(saber.axis, p.saber, p.trail)] : []),
     ...(back ? [clothPart("far", add([8.5, 32], p.body), backCloth)] : []),
+    ...(p.shuriken ? [heldShurikenPart(far.hand)] : []),
     ...(twoHanded ? [] : [far.forearm, far.fist]),
     ...legParts("far", hip("far"), p.farFoot),
     far.upper,

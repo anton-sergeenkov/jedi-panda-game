@@ -1,6 +1,7 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, разбойник, искры удара, фонарь, тайлсет, фоны,
-//                                      HUD, шрифт, окна меню, логотип и иконки сайта
+//   npm run art                      — герой, разбойник, искры удара, сюрикен, ящик и предметы
+//                                      из него, фонарь, тайлсет, фоны, HUD, шрифт, окна меню,
+//                                      логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
 //   npm run art -- --preview <папка> — ещё и увеличенные превью для проверки
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
@@ -9,14 +10,17 @@ import { fileURLToPath } from "node:url"
 import { buildBackgrounds } from "./backgrounds.mjs"
 import { buildBandit, buildDagger } from "./bandit.mjs"
 import { buildCheckpoint } from "./checkpoint.mjs"
+import { buildCrate } from "./crate.mjs"
 import { buildHitSparks } from "./effects.mjs"
 import { buildFonts } from "./font.mjs"
 import { buildHero } from "./hero.mjs"
-import { buildHealthIcons } from "./hud.mjs"
+import { buildHealthIcons, buildShurikenIcons } from "./hud.mjs"
+import { buildItems } from "./items.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
 import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
 import { buildMenuCursor, buildMenuFrame } from "./menu.mjs"
+import { buildShuriken } from "./shuriken.mjs"
 import { buildTileset } from "./tileset.mjs"
 
 const args = process.argv.slice(2)
@@ -41,28 +45,20 @@ function savePng(path, img, previewScale = 0) {
   }
 }
 
-const hero = buildHero()
-savePng("assets/sprites/hero.png", hero.img, 8)
-writeFile("assets/sprites/hero.json", JSON.stringify(hero.json, null, 1) + "\n")
-
-const bandit = buildBandit()
-savePng("assets/sprites/bandit.png", bandit.img, 8)
-writeFile(
-  "assets/sprites/bandit.json",
-  JSON.stringify(bandit.json, null, 1) + "\n",
-)
+// Анимированные спрайты: лист кадров и разметка в формате Aseprite
+for (const [name, { img, json }] of Object.entries({
+  hero: buildHero(),
+  bandit: buildBandit(),
+  hit: buildHitSparks(),
+  shuriken: buildShuriken(),
+  crate: buildCrate(),
+  items: buildItems(),
+  checkpoint: buildCheckpoint(),
+})) {
+  savePng(`assets/sprites/${name}.png`, img, 8)
+  writeFile(`assets/sprites/${name}.json`, JSON.stringify(json, null, 1) + "\n")
+}
 savePng("assets/sprites/dagger.png", buildDagger(), 8)
-
-const hit = buildHitSparks()
-savePng("assets/sprites/hit.png", hit.img, 8)
-writeFile("assets/sprites/hit.json", JSON.stringify(hit.json, null, 1) + "\n")
-
-const checkpoint = buildCheckpoint()
-savePng("assets/sprites/checkpoint.png", checkpoint.img, 8)
-writeFile(
-  "assets/sprites/checkpoint.json",
-  JSON.stringify(checkpoint.json, null, 1) + "\n",
-)
 
 savePng("assets/tilesets/temple.png", buildTileset(), 5)
 writeFile(
@@ -85,6 +81,7 @@ for (const [name, img] of Object.entries(buildBackgrounds()))
   savePng(`assets/backgrounds/${name}.png`, img, 2)
 
 savePng("assets/ui/health.png", buildHealthIcons(), 8)
+savePng("assets/ui/shuriken.png", buildShurikenIcons(), 8)
 
 // Шрифт: атлас с разметкой — для Phaser, ttf — для меню React
 for (const [name, font] of Object.entries(buildFonts())) {

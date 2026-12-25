@@ -1,7 +1,7 @@
 import Phaser from "phaser"
 
 export type Action =
-  "left" | "right" | "up" | "down" | "jump" | "attack" | "pause"
+  "left" | "right" | "up" | "down" | "jump" | "attack" | "throw" | "pause"
 
 const ACTIONS: readonly Action[] = [
   "left",
@@ -10,6 +10,7 @@ const ACTIONS: readonly Action[] = [
   "down",
   "jump",
   "attack",
+  "throw",
   "pause",
 ]
 
@@ -21,10 +22,11 @@ const KEYBOARD: Record<Action, string[]> = {
   down: ["DOWN", "S"],
   jump: ["SPACE", "Z", "K"],
   attack: ["X", "J"],
+  throw: ["C", "L"],
   pause: ["ESC", "P"],
 }
 
-/** Кнопки геймпада в стандартной раскладке (Xbox: A = 0, X = 2, Start = 9, крестовина 12–15) */
+/** Кнопки геймпада в стандартной раскладке (Xbox: A = 0, B = 1, X = 2, Start = 9, крестовина 12–15) */
 const GAMEPAD: Record<Action, number[]> = {
   left: [14],
   right: [15],
@@ -32,6 +34,7 @@ const GAMEPAD: Record<Action, number[]> = {
   down: [13],
   jump: [0],
   attack: [2],
+  throw: [1],
   pause: [9],
 }
 

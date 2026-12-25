@@ -44,14 +44,16 @@ export class SwordStrike {
   }
 
   /**
-   * Вызывать каждый кадр. firstCut — с какого удара начать серию. Возвращает true, если
-   * в этом кадре начался удар: первый или следующий в серии
+   * Вызывать каждый кадр. firstCut — с какого удара начать серию. free — руки свободны: пока
+   * нет, нажатие только помнится. Возвращает true, если в этом кадре начался удар: первый
+   * или следующий в серии
    */
   update(
     deltaMs: number,
     pressed: boolean,
     firstCut: Cut,
     timing: StrikeTiming,
+    free = true,
   ): boolean {
     this.sincePressed = pressed ? 0 : this.sincePressed + deltaMs
 
@@ -66,7 +68,8 @@ export class SwordStrike {
       now >= timing.windUpMs &&
       before < hitEnd
 
-    const ready = now === null || now >= Math.min(timing.intervalMs, total)
+    const ready =
+      free && (now === null || now >= Math.min(timing.intervalMs, total))
     if (ready && this.sincePressed <= timing.bufferMs) {
       this.sincePressed = Infinity
       this.dangerous = false

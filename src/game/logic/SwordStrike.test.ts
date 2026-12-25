@@ -78,6 +78,16 @@ describe("SwordStrike", () => {
     expect(run(new SwordStrike(), 1000, [0, 100]).starts).toHaveLength(1)
   })
 
+  it("пока руки заняты броском, удар ждёт, но нажатие не теряется", () => {
+    const strike = new SwordStrike()
+    const update = (pressed: boolean, free: boolean) =>
+      strike.update(FRAME, pressed, "down", timing, free)
+    expect(update(true, false)).toBe(false)
+    expect(strike.striking).toBe(false)
+    expect(update(false, false)).toBe(false)
+    expect(update(false, true)).toBe(true)
+  })
+
   it("после паузы серия начинается заново", () => {
     expect(run(new SwordStrike(), 1000, [0, 500]).starts).toEqual([
       { at: 0, cut: "down" },

@@ -74,6 +74,36 @@ test("герой рубит разбойника мечом", async ({ page }) =
   expect(errors).toEqual([])
 })
 
+/** Ряд сюрикенов в HUD, под сердцами. Игра 640×360 растянута на страницу вдвое */
+const SHURIKENS = { x: 0, y: 40, width: 160, height: 28 }
+
+test("герой бросает сюрикены, в HUD их становится меньше", async ({ page }) => {
+  const errors = collectErrors(page)
+  const shurikens = () => page.screenshot({ clip: SHURIKENS })
+
+  await startLevel(page)
+
+  // Герой приземлился, картинка замерла: дальше она меняется только от броска
+  let full = await shurikens()
+  await expect(async () => {
+    const previous = full
+    full = await shurikens()
+    expect(full.equals(previous)).toBe(true)
+  }).toPass()
+
+  await page.keyboard.press("KeyC", { delay: 50 })
+  await expect.poll(async () => (await shurikens()).equals(full)).toBe(false)
+
+  // Остальные — в разбойника. Последние нажатия — уже без сюрикенов
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("KeyC", { delay: 50 })
+    await page.waitForTimeout(250)
+  }
+
+  await pauseWithEsc(page)
+  expect(errors).toEqual([])
+})
+
 test("разбойник побеждает героя: поражение, заново, выход в меню", async ({
   page,
 }) => {
