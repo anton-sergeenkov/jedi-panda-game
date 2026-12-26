@@ -44,6 +44,12 @@
     monospace;
 }
 
+/* Строка под заголовком: ближе к нему, чем к кнопкам */
+.message {
+  margin: calc(-3 * var(--px)) 0 calc(5 * var(--px));
+  color: #c99a3e;
+}
+
 /* Заголовок главного меню — картинка-логотип */
 .brand {
   margin: 0 0 calc(6 * var(--px));

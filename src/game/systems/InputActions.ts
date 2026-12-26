@@ -55,6 +55,7 @@ export class InputActions {
   private readonly releaseEvents = new Set<Action>()
   /** Клавиши, нажатые раньше этого момента, игнорируются (см. forgetHeldKeys) */
   private ignoreBefore = 0
+  private muted = false
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
@@ -84,6 +85,7 @@ export class InputActions {
 
   /** Вызывать один раз в начале кадра, до чтения действий */
   update(): void {
+    if (this.muted) return
     const down = new Set<Action>()
     for (const [action, key] of this.keys) {
       if (key.isDown && key.timeDown >= this.ignoreBefore) down.add(action)
@@ -139,6 +141,14 @@ export class InputActions {
     this.down.clear()
     this.pressEvents.clear()
     this.releaseEvents.clear()
+  }
+
+  /** Больше не слушать игрока: уровень пройден, и герой останавливается сам */
+  mute(): void {
+    this.muted = true
+    this.down.clear()
+    this.pressed.clear()
+    this.released.clear()
   }
 
   destroy(): void {

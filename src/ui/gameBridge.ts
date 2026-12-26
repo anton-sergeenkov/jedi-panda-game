@@ -30,6 +30,7 @@ export function listenToGame(): () => void {
     EventBus.on("levelResumed", show("playing")),
     EventBus.on("levelStopped", show("menu")),
     EventBus.on("levelFailed", show("gameOver")),
+    EventBus.on("levelCompleted", show("victory")),
   ]
   return () => unsubscribe.forEach((off) => off())
 }

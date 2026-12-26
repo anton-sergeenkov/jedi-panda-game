@@ -11,7 +11,7 @@
  "tilewidth": 16,
  "tileheight": 16,
  "nextlayerid": 5,
- "nextobjectid": 44,
+ "nextobjectid": 45,
  "layers": [
   {
    "id": 1,
@@ -641,6 +641,18 @@
      "type": "skeleton",
      "point": true,
      "x": 6696,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 44,
+     "name": "",
+     "type": "finish",
+     "point": true,
+     "x": 6960,
      "y": 304,
      "width": 0,
      "height": 0,

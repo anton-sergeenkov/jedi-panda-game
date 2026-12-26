@@ -41,6 +41,8 @@ const SPARKS = { height: 24, depth: 5 }
 
 /** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
 const FAIL_DELAY_MS = 900
+/** Сколько герой стоит на финише, прежде чем появится экран победы */
+const WIN_DELAY_MS = 900
 
 export class Level extends Phaser.Scene {
   private player!: Player
@@ -61,8 +63,10 @@ export class Level extends Phaser.Scene {
   private checkpoints: Checkpoint[] = []
   /** Куда вернётся герой из пропасти: старт уровня, а потом последняя контрольная точка */
   private respawnPoint = { x: 0, y: 0 }
-  /** Герой побеждён: противники больше не нападают, пауза не ставится */
-  private failed = false
+  /** Дойдя досюда, герой побеждает. На карте без финиша — никогда */
+  private finishX = Infinity
+  /** Уровень кончился, победой или поражением: противники больше не нападают, пауза не ставится */
+  private over = false
   /** Уровень перезапускается: интерфейс не должен показывать главное меню */
   private restarting = false
 
@@ -71,7 +75,7 @@ export class Level extends Phaser.Scene {
   }
 
   create(): void {
-    this.failed = false
+    this.over = false
     this.restarting = false
 
     // Порядок создания = порядок отрисовки: фон, декор сзади, земля, контрольные точки, предметы,
@@ -88,6 +92,7 @@ export class Level extends Phaser.Scene {
       )
     }
     this.respawnPoint = { x: spawn.x, y: spawn.y }
+    this.finishX = mapPoints(map, MAP.finish)[0]?.x ?? Infinity
 
     // Стены мира слева и справа; снизу нет — герой падает в пропасть
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels)
@@ -216,7 +221,7 @@ export class Level extends Phaser.Scene {
       this.strikeDaggers(strikeArea)
     }
 
-    const target = this.failed
+    const target = this.over
       ? null
       : { x: this.player.x, groundY: this.player.groundY }
     for (const enemy of this.enemies) {
@@ -225,23 +230,24 @@ export class Level extends Phaser.Scene {
     }
 
     for (const point of this.checkpoints) {
-      if (!this.failed && point.reach(this.player.x)) {
+      if (!this.over && point.reach(this.player.x)) {
         this.respawnPoint = { x: point.x, y: point.y - RESPAWN_HEIGHT }
       }
     }
 
     if (
-      !this.failed &&
+      !this.over &&
       this.player.y > this.physics.world.bounds.height + FALL_LIMIT
     ) {
       this.fallIntoPit()
     }
+    if (!this.over && this.player.x >= this.finishX) this.win()
 
     debugInfo.playerState = this.player.currentState
     debugInfo.health = this.player.health.current
   }
 
-  /** Начать уровень заново (после поражения). Интерфейс узнает об этом по levelStarted */
+  /** Начать уровень заново (после поражения или победы). Интерфейс узнает об этом по levelStarted */
   restart(): void {
     if (this.restarting) return
     this.restarting = true
@@ -413,7 +419,7 @@ export class Level extends Phaser.Scene {
 
   /** Герой подбирает предмет. Возвращает false, если сейчас он не нужен: тогда остаётся лежать */
   private collect(loot: Loot): boolean {
-    if (this.failed) return false
+    if (this.over) return false
     const { health, shurikens } = this.player
     if (loot === "heart" && !health.heal()) return false
     if (loot === "shuriken" && !shurikens.add()) return false
@@ -434,7 +440,7 @@ export class Level extends Phaser.Scene {
 
   /** Попадание по герою; fromX — откуда пришло. Возвращает true, если засчитано */
   private hitPlayer(fromX: number): boolean {
-    if (this.failed || !this.player.hurt(fromX)) return false
+    if (this.over || !this.player.hurt(fromX)) return false
     this.healthLost()
     return true
   }
@@ -447,7 +453,7 @@ export class Level extends Phaser.Scene {
   private fallIntoPit(): void {
     this.player.health.lose(healthTuning.invulnerableMs)
     this.healthLost()
-    if (this.failed) return
+    if (this.over) return
     this.player.respawn(this.respawnPoint.x, this.respawnPoint.y)
   }
 
@@ -465,7 +471,7 @@ export class Level extends Phaser.Scene {
 
   /** Здоровье кончилось: через мгновение игра замирает и интерфейс показывает поражение */
   private fail(): void {
-    this.failed = true
+    this.over = true
     this.cameras.main.shake(200, 0.004)
     this.time.delayedCall(FAIL_DELAY_MS, () => {
       this.physics.pause()
@@ -473,9 +479,19 @@ export class Level extends Phaser.Scene {
     })
   }
 
+  /**
+   * Герой дошёл до финиша. Дальше он останавливается сам, а интерфейс через мгновение показывает
+   * победу. Игра под окном не замирает: герой стоит в воротах живой
+   */
+  private win(): void {
+    this.over = true
+    this.actions.mute()
+    this.time.delayedCall(WIN_DELAY_MS, () => EventBus.emit("levelCompleted"))
+  }
+
   /** Пауза по Esc или при сворачивании вкладки. Меню паузы показывает React */
   private pause(): void {
-    if (this.failed) return
+    if (this.over) return
     if (this.scene.isActive()) this.scene.pause()
   }
 }

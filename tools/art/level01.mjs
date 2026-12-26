@@ -140,6 +140,9 @@ const SKELETONS = [149, 311, 334, 352, 359, 403, 418]
 /** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая часть */
 const CHECKPOINTS = [137, 302, 369]
 
+/** Финиш: левый край колонки, середина последних ворот тории */
+const FINISH = 435
+
 /** Сторона ящика, px */
 const CRATE = 28
 /**
@@ -539,6 +542,7 @@ export function buildLevel01() {
     ...CHECKPOINTS.map((c) => ["", "checkpoint", c * TILE, surface(c) * TILE]),
     ...crates.map(([x, y]) => ["", "crate", x, y]),
     ...SKELETONS.map((c) => ["", "skeleton", middle(c), surface(c) * TILE]),
+    ["", "finish", FINISH * TILE, surface(FINISH) * TILE],
   ].map(([name, type, x, y], i) => point(i + 1, name, type, x, y))
   const tileLayer = (id, name, data) => ({
     id,

@@ -185,3 +185,52 @@ test("разбойник побеждает героя: поражение, за
 
   expect(errors).toEqual([])
 })
+
+/** Начать уровень у самого финиша и без противников: бежать до него через всю карту слишком долго */
+async function spawnNearFinish(page: Page): Promise<void> {
+  type MapObject = { name: string; type: string; x: number }
+  type MapLayer = { objects?: MapObject[] }
+  await page.route("**/level-01.tmj", async (route) => {
+    const response = await route.fetch()
+    const map = (await response.json()) as { layers: MapLayer[] }
+    for (const layer of map.layers) {
+      const finish = layer.objects?.find(({ type }) => type === "finish")
+      const spawn = layer.objects?.find(({ name }) => name === "spawn")
+      if (!finish || !spawn) continue
+      spawn.x = finish.x - 60
+      layer.objects = [spawn, finish]
+    }
+    await route.fulfill({ response, json: map })
+  })
+}
+
+test("на финише — победа, играть снова, выход в меню", async ({ page }) => {
+  const errors = collectErrors(page)
+  const victory = screen(page, "victory")
+  const again = page.getByRole("button", { name: "Играть снова" })
+
+  await spawnNearFinish(page)
+  await startLevel(page)
+  await page.keyboard.down("KeyD")
+  await expect(victory).toBeVisible({ timeout: 10_000 })
+  await page.keyboard.up("KeyD")
+  await expect(page.getByRole("heading", { name: "Победа" })).toBeVisible()
+
+  // На экране победы Esc паузу не ставит
+  await page.keyboard.press("Escape")
+  await page.waitForTimeout(300)
+  await expect(victory).toBeVisible()
+
+  // Герой снова на старте, и уровень можно пройти ещё раз
+  await expect(again).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(screen(page, "playing")).toBeVisible()
+  await page.keyboard.down("KeyD")
+  await expect(victory).toBeVisible({ timeout: 10_000 })
+  await page.keyboard.up("KeyD")
+
+  await page.getByRole("button", { name: "В главное меню" }).click()
+  await expect(page.getByRole("button", { name: "Играть" })).toBeEnabled()
+
+  expect(errors).toEqual([])
+})

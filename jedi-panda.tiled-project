@@ -40,6 +40,15 @@
       "name": "skeleton",
       "type": "class",
       "useAs": ["object"]
+    },
+    {
+      "color": "#ff4ac8ff",
+      "drawFill": true,
+      "id": 5,
+      "members": [],
+      "name": "finish",
+      "type": "class",
+      "useAs": ["object"]
     }
   ]
 }

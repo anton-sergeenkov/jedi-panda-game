@@ -19,11 +19,13 @@ export type GameEvents = {
   levelStopped: []
   /** Поражение: герой пропустил последнее попадание, игра замерла */
   levelFailed: []
+  /** Победа: герой дошёл до финиша */
+  levelCompleted: []
 
   // UI → игра: команды
   startLevel: []
   resumeLevel: []
-  /** Начать уровень заново после поражения */
+  /** Начать уровень заново после поражения или победы */
   restartLevel: []
   quitLevel: []
 }

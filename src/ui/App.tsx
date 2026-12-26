@@ -5,13 +5,14 @@ import { PhaserGame } from "./PhaserGame"
 import { GameOverMenu } from "./screens/GameOverMenu"
 import { MainMenu } from "./screens/MainMenu"
 import { PauseMenu } from "./screens/PauseMenu"
+import { VictoryMenu } from "./screens/VictoryMenu"
 import { useMenuPixel } from "./useMenuPixel"
 
 export function App() {
   const screen = useGameStore((state) => state.screen)
   const pixel = useMenuPixel()
 
-  // Шрифт заголовков нужен только на паузе и при поражении. Без загрузки заранее
+  // Шрифт заголовков нужен только на паузе и в конце уровня. Без загрузки заранее
   // заголовок первой паузы появился бы с опозданием
   useEffect(() => void document.fonts.load('1em "Panda Heading"'), [])
 
@@ -27,6 +28,7 @@ export function App() {
       )}
       {screen === "paused" && <PauseMenu />}
       {screen === "gameOver" && <GameOverMenu />}
+      {screen === "victory" && <VictoryMenu />}
     </div>
   )
 }
