@@ -53,7 +53,10 @@ export class Level extends Phaser.Scene {
   /** Обломки разбитых: ни с кем не сталкиваются, только падают на землю и на целые ящики */
   private debris: Crate[] = []
   private pickups!: Phaser.Physics.Arcade.Group
-  /** Здесь предметы рисуются: под всеми ящиками, чтобы упавший сверху ящик их накрывал */
+  /**
+   * Здесь предметы рисуются: под всеми ящиками, чтобы упавший сверху ящик их накрывал, но над
+   * обломками, чтобы было видно, что выпало
+   */
   private pickupLayer!: Phaser.GameObjects.Layer
   private checkpoints: Checkpoint[] = []
   /** Куда вернётся герой из пропасти: старт уровня, а потом последняя контрольная точка */
@@ -396,6 +399,7 @@ export class Level extends Phaser.Scene {
     this.crates.splice(this.crates.indexOf(crate), 1)
     this.debris.push(crate)
     crate.break(direction)
+    crate.setBelow(this.pickupLayer)
     // Разбитый мог быть опорой для тех, что выше
     for (const other of this.crates) if (other.y < crate.y) other.drop()
 

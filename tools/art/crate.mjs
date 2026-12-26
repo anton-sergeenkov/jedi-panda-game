@@ -1,6 +1,6 @@
 // Ящик: дощатый, на рамке из брусьев, с выжженным отпечатком лапы — внутри припасы для панды.
-// Кадры: целый ящик и как он разлетается от удара; обломки дна остаются лежать. Стоит на нижнем
-// крае кадра, по центру. Доски летят вправо: если ударили справа, кадр отражает Crate.ts
+// Кадры: целый ящик и как он разлетается от удара; на земле остаётся немного обломков. Стоит на
+// нижнем крае кадра, по центру. Доски летят вправо: если ударили справа, кадр отражает Crate.ts
 import { Img, asepriteJson, frameLayers, hash } from "./lib.mjs"
 import { INK, WOOD } from "./palette.mjs"
 
@@ -95,8 +95,10 @@ const { Layer, composite } = frameLayers(
 const GRAVITY = 1000
 
 /**
- * Обломки: размер, где был в ящике, скорость px/с, вращение °/с. rest — остаётся лежать:
- * остальные, упав, исчезают
+ * Обломки: размер, где был в ящике, скорость px/с, вращение °/с. Упав, исчезают. Остаётся только
+ * нижний брус, переломленный пополам. У его половин вместо скорости rest: где лежит, сколько
+ * градусов прокрутился и через сколько мс упал. teeth — насколько короче каждый слой древесины на
+ * сломе; у правой половины слом слева (mirror)
  */
 const PIECES = [
   { w: 16, h: 8, at: [0, -18], v: [70, -190], spin: 420, board: true },
@@ -105,10 +107,23 @@ const PIECES = [
   { w: 5, h: 16, at: [11, -14], v: [105, -140], spin: 480 },
   { w: 14, h: 5, at: [-7, -25], v: [-25, -220], spin: -380 },
   { w: 12, h: 5, at: [7, -25], v: [80, -205], spin: 560 },
-  { w: 13, h: 5, at: [-7, -3], v: [-20, -40], spin: -60, rest: true },
-  { w: 11, h: 5, at: [6, -3], v: [30, -70], spin: 90, rest: true },
+  {
+    w: 13,
+    h: 5,
+    at: [-7, -3],
+    teeth: [0, 2, 1, 5, 6],
+    rest: { at: [-7, -3], angle: -360, ms: 340 },
+  },
+  {
+    w: 12,
+    h: 5,
+    at: [7, -3],
+    teeth: [7, 5, 6, 2, 0],
+    mirror: true,
+    rest: { at: [7, -3], angle: 360, ms: 380 },
+  },
 ]
-/** Щепки: откуда и с какой скоростью летят */
+/** Щепки: откуда и с какой скоростью летят. Упавшие рядом остаются лежать */
 const SPLINTERS = [
   { at: [-8, -22], v: [-90, -200] },
   { at: [-2, -24], v: [40, -250] },
@@ -116,10 +131,26 @@ const SPLINTERS = [
   { at: [10, -12], v: [150, -120] },
   { at: [-10, -10], v: [-120, -90] },
   { at: [3, -14], v: [75, -260] },
+  { at: [-12, -16], v: [-12, -120] },
+  { at: [12, -14], v: [14, -160] },
 ]
+/** Дальше от середины щепки не остаются: ящик может стоять у края мостков */
+const LITTER = 18
 
 /** Где обломок через t секунд: летит по дуге, упав — ложится плашмя и немного скользит */
-function fly({ w, h, at, v, spin }, t) {
+function fly({ w, h, at, v, spin, rest }, t) {
+  if (rest) {
+    // скорость такая, чтобы за отведённое время попасть на место
+    const all = rest.ms / 1000
+    const k = Math.min(1, t / all)
+    const vy = (rest.at[1] - at[1]) / all - (GRAVITY * all) / 2
+    return {
+      x: at[0] + (rest.at[0] - at[0]) * k,
+      y: at[1] + vy * k * all + (GRAVITY * (k * all) ** 2) / 2,
+      angle: rest.angle * k,
+      landed: 0,
+    }
+  }
   const lying = -Math.min(w, h) / 2 - 0.5
   // время до земли: y0 + vy·t + g·t²/2 = lying
   const fall =
@@ -141,8 +172,18 @@ function fly({ w, h, at, v, spin }, t) {
   }
 }
 
+/** Обломан ли конец доски в этой точке: на концах — зубцы вдоль волокон */
+function tornOff(i, j, { w, h, teeth }, seed) {
+  if (teeth) return i >= w - teeth[j]
+  const [k, across, length] = w >= h ? [i, j, w] : [j, i, h]
+  const longest = Math.min(4, length / 4)
+  const tooth = (end) => Math.floor(hash(across, end, seed) * longest)
+  return k < tooth(0) || k >= length - tooth(1)
+}
+
 /** Повёрнутая доска со своим контуром. fade — исчезает: остаётся через пиксель */
-function pieceLayer({ w, h, board }, { x, y, angle }, seed, fade) {
+function pieceLayer(piece, { x, y, angle }, seed, fade) {
+  const { w, h, board, mirror } = piece
   const layer = new Layer({ edge: fade ? null : INK })
   const a = (angle * Math.PI) / 180
   const [cos, sin] = [Math.cos(a), Math.sin(a)]
@@ -152,9 +193,11 @@ function pieceLayer({ w, h, board }, { x, y, angle }, seed, fade) {
     for (let px = Math.floor(x) - reach; px <= x + reach; px++) {
       if (fade && (px + py) % 2) continue
       const [dx, dy] = [px - x, py - y]
-      const i = Math.floor(dx * cos + dy * sin + w / 2)
+      const along = Math.floor(dx * cos + dy * sin + w / 2)
+      const i = mirror ? w - 1 - along : along
       const j = Math.floor(-dx * sin + dy * cos + h / 2)
       if (i < 0 || j < 0 || i >= w || j >= h) continue
+      if (tornOff(i, j, piece, seed)) continue
       layer.set(
         px,
         py,
@@ -171,14 +214,16 @@ function drawBroken(ms) {
   const t = ms / 1000
   const parts = PIECES.flatMap((piece, i) => {
     const place = fly(piece, t)
-    if (!piece.rest && place.landed > 0.12) return []
-    const fade = !piece.rest && place.landed > 0.05
-    return [pieceLayer(piece, place, 40 + i, fade)]
+    if (place.landed > 0.12) return []
+    return [pieceLayer(piece, place, 40 + i, place.landed > 0.05)]
   })
   const splinters = new Layer({ edge: null })
   for (const { at, v } of SPLINTERS) {
-    const [x, y] = [at[0] + v[0] * t, at[1] + v[1] * t + (GRAVITY * t * t) / 2]
-    if (y > -2) continue
+    const fall =
+      (-v[1] + Math.sqrt(v[1] ** 2 - 2 * GRAVITY * (at[1] + 2))) / GRAVITY
+    const s = Math.min(t, fall)
+    const [x, y] = [at[0] + v[0] * s, at[1] + v[1] * s + (GRAVITY * s * s) / 2]
+    if (t > fall && Math.abs(x) > LITTER) continue
     splinters.set(x, y, NAIL_GLINT)
     splinters.set(x - Math.sign(v[0]), y + 1, WOOD.high)
   }
