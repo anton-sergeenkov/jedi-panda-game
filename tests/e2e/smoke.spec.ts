@@ -56,6 +56,25 @@ test("игра загружается, уровень стартует, пауз
   expect(errors).toEqual([])
 })
 
+test("пункты меню выбирают Enter и пробел", async ({ page }) => {
+  const errors = collectErrors(page)
+  const playing = screen(page, "playing")
+
+  await page.goto("/")
+  await expect(page.getByRole("button", { name: "Играть" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(playing).toBeVisible()
+
+  for (const key of ["Enter", "Space"]) {
+    await pauseWithEsc(page)
+    await expect(page.getByRole("button", { name: "Продолжить" })).toBeFocused()
+    await page.keyboard.press(key)
+    await expect(playing).toBeVisible()
+  }
+
+  expect(errors).toEqual([])
+})
+
 test("герой рубит разбойника мечом", async ({ page }) => {
   const errors = collectErrors(page)
 
@@ -63,12 +82,12 @@ test("герой рубит разбойника мечом", async ({ page }) =
 
   // Герой добегает до первого разбойника, убивает его и бежит дальше. Удары идут всю дорогу:
   // на бегу, в упор и после победы
-  await page.keyboard.down("ArrowRight")
+  await page.keyboard.down("KeyD")
   for (let i = 0; i < 20; i++) {
-    await page.keyboard.press("KeyX", { delay: 30 })
+    await page.keyboard.press("ArrowRight", { delay: 30 })
     await page.waitForTimeout(120)
   }
-  await page.keyboard.up("ArrowRight")
+  await page.keyboard.up("KeyD")
 
   await pauseWithEsc(page)
   expect(errors).toEqual([])
@@ -99,13 +118,13 @@ test("присевшего героя кинжалы не задевают, а �
   const full = await settled(hearts)
 
   // Вприсядку до первого разбойника и ещё пару бросков в упор: кинжалы летят над головой
-  await page.keyboard.down("ArrowDown")
-  await page.keyboard.down("ArrowRight")
+  await page.keyboard.down("KeyS")
+  await page.keyboard.down("KeyD")
   await page.waitForTimeout(8000)
   expect((await hearts()).equals(full)).toBe(true)
 
-  await page.keyboard.up("ArrowRight")
-  await page.keyboard.up("ArrowDown")
+  await page.keyboard.up("KeyD")
+  await page.keyboard.up("KeyS")
   await expect
     .poll(async () => (await hearts()).equals(full), { timeout: 10_000 })
     .toBe(false)
@@ -123,12 +142,12 @@ test("герой бросает сюрикены, в HUD их становитс
   // Дальше картинка меняется только от броска
   const full = await settled(shurikens)
 
-  await page.keyboard.press("KeyC", { delay: 50 })
+  await page.keyboard.press("ArrowLeft", { delay: 50 })
   await expect.poll(async () => (await shurikens()).equals(full)).toBe(false)
 
   // Остальные — в разбойника. Последние нажатия — уже без сюрикенов
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("KeyC", { delay: 50 })
+    await page.keyboard.press("ArrowLeft", { delay: 50 })
     await page.waitForTimeout(250)
   }
 
@@ -148,9 +167,9 @@ test("разбойник побеждает героя: поражение, за
   // Первый разбойник стоит на прямой дороге от старта. Если просто бежать вправо, герой
   // упирается в него (сквозь разбойника не пройти) и получает кинжалы в упор,
   // пока не кончится здоровье
-  await page.keyboard.down("ArrowRight")
+  await page.keyboard.down("KeyD")
   await expect(gameOver).toBeVisible({ timeout: 40_000 })
-  await page.keyboard.up("ArrowRight")
+  await page.keyboard.up("KeyD")
 
   // На экране поражения Esc паузу не ставит
   await page.keyboard.press("Escape")

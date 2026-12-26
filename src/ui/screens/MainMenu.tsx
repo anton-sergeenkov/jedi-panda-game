@@ -37,35 +37,24 @@ export function MainMenu({ ready }: { ready: boolean }) {
       </MenuButton>
       <dl className={styles.controls}>
         <dt>
-          <kbd>←</kbd>
-          <kbd>→</kbd>
-          <span>/</span>
           <kbd>A</kbd>
           <kbd>D</kbd>
         </dt>
         <dd>бег</dd>
         <dt>
-          <kbd>Space</kbd>
-          <span>/</span>
-          <kbd>Z</kbd>
+          <kbd>W</kbd>
         </dt>
         <dd>прыжок</dd>
         <dt>
-          <kbd>↓</kbd>
-          <span>/</span>
           <kbd>S</kbd>
         </dt>
         <dd>присесть</dd>
         <dt>
-          <kbd>X</kbd>
-          <span>/</span>
-          <kbd>J</kbd>
+          <kbd>→</kbd>
         </dt>
-        <dd>удар</dd>
+        <dd>меч</dd>
         <dt>
-          <kbd>C</kbd>
-          <span>/</span>
-          <kbd>L</kbd>
+          <kbd>←</kbd>
         </dt>
         <dd>сюрикен</dd>
         <dt>

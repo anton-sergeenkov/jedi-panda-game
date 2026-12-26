@@ -62,15 +62,22 @@ export const TILES = {
   fence: { left: at(1, 12), middle: at(2, 12), right: at(3, 12) },
   /** Застрявшая решётка ворот: твёрдая, под ней можно только пролезть */
   gate: { middle: at(0, 15), bottom: at(1, 15) },
-  /** Тёмная кладка в глубине проходов */
-  backWall: [at(2, 15), at(3, 15)],
   /** Указатель «присядь» перед низким проходом */
-  sign: at(4, 15),
-  bones: [at(5, 15), at(6, 15)],
+  sign: at(2, 15),
+  bones: [at(3, 15), at(4, 15)],
+  /** Балка, на которой стена лежит над низким проходом: нижний ряд кладки */
+  beam: { left: at(5, 15), middle: at(6, 15), right: at(7, 15) },
+  /** Подпорки балки: сверху вниз */
+  prop: { left: [at(6, 16), at(6, 17)], right: [at(7, 16), at(7, 17)] },
   /** Жаровня: колонка — кадр огня */
   brazier: [at(0, 16), at(0, 17)],
   brazierFire: (frame) => at(frame, 16),
-  pillar: { top: at(4, 16), base: at(4, 17), middle: at(6, 16) },
+  pillar: {
+    top: at(4, 16),
+    base: at(4, 17),
+    middle: at(1, 17),
+    plain: at(2, 17),
+  },
   jizo: [at(5, 16), at(5, 17)],
 }
 
@@ -814,7 +821,7 @@ function fenceTile(left, right) {
 
 // ---------- двор храма ----------
 
-/** Решётка ворот: брусья, окованные железом. Внизу — острые концы */
+/** Решётка ворот: брусья, окованные железом, между ними просветы. Внизу — острые концы */
 function gateTile(bottom) {
   const t = new Img(TILE, TILE)
   const bar = (y) => {
@@ -823,14 +830,14 @@ function gateTile(bottom) {
         .set(x, y + 1, WOOD.base)
         .set(x, y + 2, WOOD.dark)
   }
-  for (const x of [1, 6, 11])
+  for (const x of [1, 9])
     for (let y = 0; y < (bottom ? 11 : TILE); y++)
       t.set(x, y, WOOD.dark)
         .set(x + 1, y, WOOD.base)
         .set(x + 2, y, WOOD.light)
   bar(3)
   if (!bottom) bar(11)
-  for (const x of [1, 6, 11]) {
+  for (const x of [1, 9]) {
     t.set(x + 1, 4, STEEL.light)
     if (!bottom) t.set(x + 1, 12, STEEL.light)
     else
@@ -843,23 +850,63 @@ function gateTile(bottom) {
   return t.outline(INK)
 }
 
-/** Кладка в глубине прохода: та же, что снаружи, но в тени */
-function backWallTile(seed) {
-  const t = new Img(TILE, TILE)
-  stoneTexture(t, seed)
-  const shade = {
-    [STONE.mortar]: "#14131c",
-    [STONE.dark]: "#1d1c28",
-    [STONE.base]: "#252433",
-    [STONE.light]: "#2e2d3f",
+/** Низ стены над проходом: кладка лежит на толстой балке. left и right — её концы */
+function beamTile(mask) {
+  const t = stoneTile(mask)
+  const [from, to] = [mask & W ? 1 : 0, mask & E ? 14 : 15]
+  const random = rng(47)
+  for (let x = from; x <= to; x++) {
+    t.set(x, 8, INK).set(x, 9, WOOD.high).set(x, 10, WOOD.light)
+    for (let y = 11; y <= 13; y++) t.set(x, y, WOOD.base)
+    t.set(x, 14, WOOD.dark).set(x, 15, INK)
   }
-  for (let y = 0; y < TILE; y++)
-    for (let x = 0; x < TILE; x++) {
-      const i = (y * TILE + x) * 4
-      const hex = `#${t.px.toString("hex", i, i + 3)}`
-      t.set(x, y, shade[hex] ?? "#1d1c28")
-    }
+  for (let i = 0; i < 4; i++) {
+    const x = from + 1 + Math.floor(random() * 9)
+    t.line(x, 11 + (i % 3), x + 3, 11 + (i % 3), WOOD.dark)
+  }
+  // торец балки: годовые кольца
+  for (const [open, x, inner] of [
+    [mask & W, 1, 2],
+    [mask & E, 14, 13],
+  ]) {
+    if (!open) continue
+    t.rect(Math.min(x, inner), 10, 2, 4, WOOD.high)
+    t.set(inner, 11, WOOD.dark).set(inner, 12, WOOD.dark)
+    const edge = x === 1 ? 0 : 15
+    for (let y = 9; y < TILE - 1; y++) t.set(edge, y, INK)
+    t.clear(edge, 15)
+  }
   return t
+}
+
+/** Подпорка под концом балки, 16×32: столб на камне и раскос к середине прохода */
+function propSprite(side) {
+  const t = new Img(TILE, TILE * 2)
+  // x отсчитывается от края стены; свет при этом всегда справа
+  const at = (x) => (side === "left" ? x : TILE - 1 - x)
+  // раскос — позади столба
+  for (let i = 0; i <= 9; i++) {
+    const y = Math.round(12 - i * 1.25)
+    t.set(at(6 + i), y - 1, WOOD.light)
+      .set(at(6 + i), y, WOOD.base)
+      .set(at(6 + i), y + 1, WOOD.dark)
+  }
+  for (let y = 0; y < 28; y++) {
+    const xs = [2, 3, 4, 5].map(at).sort((a, b) => a - b)
+    xs.forEach((x, i) =>
+      t.set(x, y, [WOOD.dark, WOOD.base, WOOD.base, WOOD.light][i]),
+    )
+  }
+  const mid = at(4)
+  t.line(mid, 4, mid, 9, WOOD.dark).line(mid, 17, mid, 22, WOOD.dark)
+  // верёвка там, где раскос примыкает к столбу
+  for (const y of [12, 13, 14])
+    for (let x = 2; x <= 5; x++)
+      t.set(at(x), y, (x + y) % 2 ? ROPE.shade : ROPE.base)
+  t.rect(Math.min(at(1), at(6)), 28, 6, 4, STONE.base)
+  for (let x = 1; x <= 6; x++)
+    t.set(at(x), 28, STONE.light).set(at(x), 31, STONE.dark)
+  return t.outline(INK)
 }
 
 /** Дощечка на колу со стрелкой вниз */
@@ -1192,11 +1239,21 @@ export function buildTileset() {
 
   put(TILES.gate.middle, gateTile(false))
   put(TILES.gate.bottom, gateTile(true))
-  TILES.backWall.forEach((id, i) => put(id, backWallTile(7 + i * 4)))
+  put(TILES.beam.left, beamTile(S | W))
+  put(TILES.beam.middle, beamTile(S))
+  put(TILES.beam.right, beamTile(S | E))
+  putSprite(6, 16, propSprite("left"))
+  putSprite(7, 16, propSprite("right"))
   put(TILES.sign, signTile())
   TILES.bones.forEach((id, i) => put(id, bonesTile(i)))
+  // У кадров огня свой только верхний тайл: тренога неподвижна
   for (let frame = 0; frame < BRAZIER_FIRE.frames; frame++)
-    putSprite(frame, 16, brazierSprite(frame))
+    sheet.blit(brazierSprite(frame), frame * TILE, 16 * TILE, {
+      sx: 0,
+      sy: 0,
+      w: TILE,
+      h: frame === 0 ? TILE * 2 : TILE,
+    })
   for (const [part, id] of Object.entries(TILES.pillar))
     put(id, pillarTile(part))
   putSprite(5, 16, jizoSprite())

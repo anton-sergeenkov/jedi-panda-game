@@ -171,6 +171,10 @@ export function createDevPanel(game: Phaser.Game): () => void {
     if (event.code === "Backquote") pane.hidden = !pane.hidden
   }
   window.addEventListener("keydown", onKeyDown)
+  // Пока вводят число, клавиши — не для игры: стрелки двигают курсор, а не бьют мечом
+  pane.element.addEventListener("keydown", (event) => {
+    if (event.target instanceof HTMLInputElement) event.stopPropagation()
+  })
 
   return () => {
     window.removeEventListener("keydown", onKeyDown)

@@ -1,12 +1,11 @@
 import Phaser from "phaser"
 
 export type Action =
-  "left" | "right" | "up" | "down" | "jump" | "attack" | "throw" | "pause"
+  "left" | "right" | "down" | "jump" | "attack" | "throw" | "pause"
 
 const ACTIONS: readonly Action[] = [
   "left",
   "right",
-  "up",
   "down",
   "jump",
   "attack",
@@ -16,21 +15,19 @@ const ACTIONS: readonly Action[] = [
 
 /** Раскладка клавиатуры. Переназначение клавиш в будущем — замена этой таблицы */
 const KEYBOARD: Record<Action, string[]> = {
-  left: ["LEFT", "A"],
-  right: ["RIGHT", "D"],
-  up: ["UP", "W"],
-  down: ["DOWN", "S"],
-  jump: ["SPACE", "Z", "K"],
-  attack: ["X", "J"],
-  throw: ["C", "L"],
+  left: ["A"],
+  right: ["D"],
+  down: ["S"],
+  jump: ["W"],
+  attack: ["RIGHT"],
+  throw: ["LEFT"],
   pause: ["ESC", "P"],
 }
 
-/** Кнопки геймпада в стандартной раскладке (Xbox: A = 0, B = 1, X = 2, Start = 9, крестовина 12–15) */
+/** Кнопки геймпада в стандартной раскладке (Xbox: A = 0, B = 1, X = 2, Start = 9, крестовина 13–15) */
 const GAMEPAD: Record<Action, number[]> = {
   left: [14],
   right: [15],
-  up: [12],
   down: [13],
   jump: [0],
   attack: [2],
@@ -42,7 +39,7 @@ const STICK_DEADZONE = 0.4
 
 /**
  * Слой действий поверх устройств ввода: игра спрашивает «нажат ли прыжок»,
- * а не «нажат ли пробел». Клавиатура и геймпад работают одновременно.
+ * а не «нажата ли клавиша W». Клавиатура и геймпад работают одновременно.
  */
 export class InputActions {
   private readonly scene: Phaser.Scene
@@ -50,6 +47,7 @@ export class InputActions {
   private readonly unsubscribe: (() => void)[] = []
 
   private down = new Set<Action>()
+  private padDown = new Set<Action>()
   private readonly pressed = new Set<Action>()
   private readonly released = new Set<Action>()
   /** События клавиш за кадр: ловят даже нажатие короче одного кадра */
@@ -67,7 +65,10 @@ export class InputActions {
       for (const code of KEYBOARD[action]) {
         const key = keyboard.addKey(code)
         const onDown = (_key: unknown, event: KeyboardEvent) => {
-          if (event.timeStamp >= this.ignoreBefore) this.pressEvents.add(action)
+          // Автоповтор — не новое нажатие: Esc, который снял паузу и ещё не отпущен,
+          // не должен поставить её снова
+          if (event.repeat || event.timeStamp < this.ignoreBefore) return
+          this.pressEvents.add(action)
         }
         const onUp = () => this.releaseEvents.add(action)
         key.on(Phaser.Input.Keyboard.Events.DOWN, onDown)
@@ -87,22 +88,24 @@ export class InputActions {
     for (const [action, key] of this.keys) {
       if (key.isDown && key.timeDown >= this.ignoreBefore) down.add(action)
     }
-    this.readGamepad(down)
+    const padDown = this.readGamepad()
+    for (const action of padDown) down.add(action)
 
     this.pressed.clear()
     this.released.clear()
     for (const action of ACTIONS) {
       const wasDown = this.down.has(action)
       const isDown = down.has(action)
-      if (this.pressEvents.has(action) || (isDown && !wasDown)) {
-        this.pressed.add(action)
-      }
+      // У геймпада событий нет, поэтому сравниваем с прошлым кадром
+      const padPressed = padDown.has(action) && !this.padDown.has(action)
+      if (this.pressEvents.has(action) || padPressed) this.pressed.add(action)
       if (this.releaseEvents.has(action) || (!isDown && wasDown)) {
         this.released.add(action)
       }
     }
 
     this.down = down
+    this.padDown = padDown
     this.pressEvents.clear()
     this.releaseEvents.clear()
   }
@@ -142,9 +145,10 @@ export class InputActions {
     this.unsubscribe.forEach((off) => off())
   }
 
-  private readGamepad(down: Set<Action>): void {
+  private readGamepad(): Set<Action> {
+    const down = new Set<Action>()
     const pad = this.scene.input.gamepad?.pad1
-    if (!pad) return
+    if (!pad) return down
 
     for (const action of ACTIONS) {
       if (GAMEPAD[action].some((index) => pad.buttons[index]?.pressed)) {
@@ -154,7 +158,7 @@ export class InputActions {
     const stick = pad.leftStick
     if (stick.x < -STICK_DEADZONE) down.add("left")
     if (stick.x > STICK_DEADZONE) down.add("right")
-    if (stick.y < -STICK_DEADZONE) down.add("up")
     if (stick.y > STICK_DEADZONE) down.add("down")
+    return down
   }
 }

@@ -106,6 +106,7 @@ const POSTS = [
 /**
  * Стены с низким проходом, в который нужно пролезать вприсядку: [первая колонка, последняя
  * колонка, верхняя строка, строка земли]. Проход — два тайла: стоя герой в него не помещается.
+ * Стена лежит на балке с подпорками, а между ними виден фон: иначе непонятно, что тут можно пройти.
  * Верх — не меньше 9 тайлов над любой опорой рядом: полный прыжок — 5,5, ещё 3,5 — стопка ящиков.
  * Мостки вплотную к стене не ставить: на них герой упирается в неё и вынужден идти назад.
  * От выхода до ямы — хотя бы 3 тайла
@@ -119,10 +120,11 @@ const WALLS = [
 ]
 /**
  * Ворота с застрявшей решёткой: [первая колонка, последняя колонка, верхняя строка, строка земли,
- * первая и последняя колонка решётки]. Над проёмом — каменная балка, под решёткой — тот же проход
+ * первая и последняя колонка решётки]. Решётка висит между столбами, сквозь неё виден фон;
+ * сверху на столбах лежит кладка, под решёткой — тот же проход
  */
 const GATES = [[372, 377, 6, 19, 374, 375]]
-/** Высота балки над проёмом ворот, тайлы */
+/** Высота кладки над проёмом ворот, тайлы */
 const LINTEL = 4
 /** Указатели «присядь»: колонка. Стоят перед первыми низкими проходами */
 const SIGNS = [126, 320]
@@ -465,7 +467,7 @@ export function buildLevel01() {
   random = rng(2029)
   const clear = (c, r) => {
     put(front, c, r, -1)
-    put(back, c, r, pick(TILES.backWall))
+    put(back, c, r, -1)
   }
   for (const [c0, c1, top, floor] of WALLS) {
     fill(c0, c1, top, floor - PASSAGE - 1, "stone")
@@ -487,6 +489,28 @@ export function buildLevel01() {
   }
   for (const [c0, c1, top, floor] of [...WALLS, ...GATES])
     tileGround(c0, c1, top, floor - 1)
+  const beam = (c0, c1, r) => {
+    const { left, middle, right } = TILES.beam
+    for (let c = c0; c <= c1; c++)
+      put(ground, c, r, c === c0 ? left : c === c1 ? right : middle)
+  }
+  const pillarAt = (c, r, floor) => {
+    const { base, middle, plain } = TILES.pillar
+    if (r === floor - 1) return base
+    // трещины — изредка, и у соседних столбов на разной высоте
+    return (r + c) % 5 === 0 ? middle : plain
+  }
+  for (const [c0, c1, , floor] of WALLS) {
+    beam(c0, c1, floor - PASSAGE - 1)
+    TILES.prop.left.forEach((id, i) => put(back, c0, floor - PASSAGE + i, id))
+    TILES.prop.right.forEach((id, i) => put(back, c1, floor - PASSAGE + i, id))
+  }
+  for (const [c0, c1, top, floor, g0, g1] of GATES) {
+    beam(c0, c1, top + LINTEL - 1)
+    for (const c of [g0 - 1, g1 + 1])
+      for (let r = top + LINTEL; r < floor; r++)
+        put(back, c, r, pillarAt(c, r, floor))
+  }
   for (const c of SIGNS) {
     const r = surface(c) - 1
     put(back, c, r, TILES.sign)
