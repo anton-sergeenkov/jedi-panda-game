@@ -150,6 +150,88 @@ export function ribbon(
   return layer
 }
 
+/** Лохмотья свисают ниже края ткани не больше чем на столько */
+const RAG_MAX = 4
+/** Насколько свисает рваный край rags на доле ширины u */
+function ragAt(rags, u) {
+  const i = Math.max(
+    1,
+    rags.findIndex(([at]) => at >= u),
+  )
+  const [[u0, v0], [u1, v1]] = [rags[i - 1], rags[i]]
+  return v0 + ((v1 - v0) * (u - u0)) / (u1 - u0)
+}
+
+/**
+ * Свисающая ткань (плащ, полы, ряса) от строки top до bottom и ниже — рваный край
+ * rags: [доля ширины, на сколько px свисает ткань]. edges(t) — левый и правый край на доле
+ * высоты t. folds — сколько складок, phase — их сдвиг, depth — глубина (книзу растёт);
+ * up — насколько верх ткани повёрнут к небу: на плечах он светлее
+ */
+export function drape(
+  layer,
+  { top, bottom, edges, folds, phase = 0, depth, up = 0, rags },
+  tones,
+) {
+  for (let y = top; y <= bottom + RAG_MAX; y++) {
+    const t = Math.min(1, (y - top) / (bottom - top))
+    const [from, to] = edges(t).map(Math.round)
+    for (let x = from; x <= to; x++) {
+      const u = (x - from) / (to - from)
+      if (y > bottom + ragAt(rags, u)) continue
+      const fold = Math.sin((u * folds + phase) * Math.PI * 2) * depth * t
+      const nx = Math.max(-0.97, Math.min(0.97, (u * 2 - 1) * 0.86 + fold))
+      const ny = -up * (1 - t) * Math.sqrt(1 - nx * nx)
+      const level = toneLevel(nx, ny)
+      // луна справа за спиной: правая кромка ткани светится
+      const rim = u > 0.93 ? 4 : u > 0.85 ? 3 : 0
+      layer.set(x, y, tones[Math.max(rim, level)])
+    }
+  }
+  return layer
+}
+
+/**
+ * След удара — серп вдоль дуги, по которой прошёл клинок: у клинка он толщиной width, к хвосту
+ * сходит на нет. tip — кончик клинка сейчас, angle — куда он смотрит, градусы; radius — радиус
+ * дуги, sweep — её длина в градусах: + клинок пришёл сверху, − снизу. squash сжимает дугу
+ * по высоте, fade — на сколько ступеней след уже погас. bands — цвета от клинка к хвосту:
+ * from — с какой доли дуги, colors — внешний край, середина, внутренний край
+ */
+export function bladeTrail(
+  layer,
+  [tx, ty],
+  angle,
+  { radius, sweep, width, squash = 1, fade = 0 },
+  bands,
+) {
+  const a = (angle * Math.PI) / 180
+  const [cx, cy] = [
+    tx - Math.cos(a) * radius,
+    ty + Math.sin(a) * radius * squash,
+  ]
+  const start = (Math.atan2(Math.sin(a), Math.cos(a)) * 180) / Math.PI
+  for (let y = Math.floor(cy - radius); y <= cy + radius; y++) {
+    for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
+      const [ex, ey] = [x - cx, (cy - y) / squash]
+      const passed = (Math.atan2(ey, ex) * 180) / Math.PI - start
+      const t = 1 - passed / sweep // 1 у клинка, 0 на конце хвоста
+      if (t < 0 || t > 1) continue
+      const depth = radius - Math.hypot(ex, ey)
+      const thick = width * Math.sin((Math.min(1, t * 1.15) * Math.PI) / 2)
+      if (depth < 0 || depth > thick) continue
+      const band = bands[bands.findIndex(({ from }) => t >= from) + fade]
+      if (band)
+        layer.set(
+          x,
+          y,
+          band.colors[depth < 1.1 ? 0 : depth < thick * 0.55 ? 1 : 2],
+        )
+    }
+  }
+  return layer
+}
+
 /** Рисунок по пикселям: rows — строки, colors — цвет на каждую букву, точка — пусто */
 export function drawRows(layer, rows, x, y, colors) {
   rows.forEach((row, j) =>

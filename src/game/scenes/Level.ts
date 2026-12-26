@@ -5,10 +5,12 @@ import { Bandit } from "../entities/Bandit"
 import { Checkpoint } from "../entities/Checkpoint"
 import { Crate } from "../entities/Crate"
 import { Dagger } from "../entities/Dagger"
+import type { Enemy } from "../entities/Enemy"
 import { showHitSparks } from "../entities/hitSparks"
 import { Pickup } from "../entities/Pickup"
 import { Player } from "../entities/Player"
 import { Shuriken } from "../entities/Shuriken"
+import { Skeleton } from "../entities/Skeleton"
 import { EventBus } from "../EventBus"
 import { rollLoot, type Loot } from "../logic/loot"
 import { overlaps, type Box } from "../logic/strikeArea"
@@ -43,7 +45,7 @@ const FAIL_DELAY_MS = 900
 export class Level extends Phaser.Scene {
   private player!: Player
   private actions!: InputActions
-  private bandits: Bandit[] = []
+  private enemies: Enemy[] = []
   private daggers!: Phaser.Physics.Arcade.Group
   private shurikens!: Phaser.Physics.Arcade.Group
   /** Целые ящики */
@@ -70,8 +72,8 @@ export class Level extends Phaser.Scene {
     this.restarting = false
 
     // Порядок создания = порядок отрисовки: фон, декор сзади, земля, контрольные точки, предметы,
-    // ящики, разбойники, герой, декор спереди.
-    // Кинжалы создаются при первых бросках, поэтому летят поверх всего, а сюрикены — под героем
+    // ящики, противники, герой, декор спереди. Кинжалы и сюрикены летят под героем: над присевшим
+    // кинжал проходит за головой
     const parallax = new Parallax(this, DUSK_LAYERS)
 
     const { map, ground, addFrontDecor } = createLevelMap(this, ASSETS.level01)
@@ -109,6 +111,7 @@ export class Level extends Phaser.Scene {
         banditTuning.daggerSpeed,
         banditTuning.daggerRange,
       )
+      dagger?.setBelow(this.player)
     }
     const throwShuriken = (x: number, y: number, direction: number) => {
       const shuriken = this.shurikens.get(x, y) as Shuriken | null
@@ -133,20 +136,25 @@ export class Level extends Phaser.Scene {
     )
     this.debris = []
 
-    // Разбойники — точки класса bandit в слое объектов: точка — там, где стоят ноги
-    this.bandits = mapPoints(map, MAP.bandit).map(
-      ({ x, y }) => new Bandit(this, x, y, throwDagger),
-    )
-    for (const bandit of this.bandits) bandit.faceTowards(spawn.x)
+    // Противники — точки классов bandit и skeleton в слое объектов: точка — там, где стоят ноги
+    this.enemies = [
+      ...mapPoints(map, MAP.bandit).map(
+        ({ x, y }) => new Bandit(this, x, y, throwDagger),
+      ),
+      ...mapPoints(map, MAP.skeleton).map(
+        ({ x, y }) =>
+          new Skeleton(this, x, y, (area, walker) =>
+            this.canWalk(ground, area, walker),
+          ),
+      ),
+    ]
+    for (const enemy of this.enemies) enemy.faceTowards(spawn.x)
 
     this.actions = new InputActions(this)
-    this.player = new Player(
-      this,
-      spawn.x,
-      spawn.y,
-      this.actions,
+    this.player = new Player(this, spawn.x, spawn.y, this.actions, {
       throwShuriken,
-    )
+      isFree: (area) => this.isFree(ground, area),
+    })
     addFrontDecor()
 
     this.addCollisions(ground)
@@ -197,10 +205,10 @@ export class Level extends Phaser.Scene {
     this.physics.world.gravity.y = playerTuning.gravity
     for (const crate of this.crates) crate.update(this.crates)
     this.player.update(time, delta)
-    // До разбойников: раненный в этом кадре уже не бросит кинжал
+    // До противников: раненный в этом кадре уже не ударит и не бросит кинжал
     const { strikeArea } = this.player
     if (strikeArea) {
-      this.strikeBandits(strikeArea)
+      this.strikeEnemies(strikeArea)
       this.strikeCrates(strikeArea)
       this.strikeDaggers(strikeArea)
     }
@@ -208,7 +216,10 @@ export class Level extends Phaser.Scene {
     const target = this.failed
       ? null
       : { x: this.player.x, groundY: this.player.groundY }
-    for (const bandit of this.bandits) bandit.update(time, delta, target)
+    for (const enemy of this.enemies) {
+      enemy.update(time, delta, target)
+      if (enemy instanceof Skeleton) this.skeletonStrikes(enemy)
+    }
 
     for (const point of this.checkpoints) {
       if (!this.failed && point.reach(this.player.x)) {
@@ -234,9 +245,44 @@ export class Level extends Phaser.Scene {
     this.scene.restart()
   }
 
+  /** Нет ли на этом месте стен и ящиков. Мостки не мешают: снизу герой проходит сквозь них */
+  private isFree(ground: LevelMap["ground"], area: Box): boolean {
+    const { left, right, top, bottom } = area
+    const tiles = ground.getTilesWithinWorldXY(
+      left,
+      top,
+      right - left,
+      bottom - top,
+    )
+    return (
+      !tiles.some((tile) => tile.collideDown) &&
+      !this.crates.some(({ body }) => overlaps(area, body))
+    )
+  }
+
+  /** Может ли скелет ступить на место area: ему ничто не мешает, и под ногами есть опора */
+  private canWalk(
+    ground: LevelMap["ground"],
+    area: Box,
+    walker: Enemy,
+  ): boolean {
+    const floor = ground.getTileAtWorldXY(
+      (area.left + area.right) / 2,
+      area.bottom + 1,
+    )
+    return (
+      Boolean(floor?.collideUp) &&
+      this.isFree(ground, area) &&
+      !this.enemies.some(
+        (enemy) =>
+          enemy !== walker && enemy.body.enable && overlaps(area, enemy.body),
+      )
+    )
+  }
+
   /** Кто с кем сталкивается. Порядок важен: сначала опоры, потом те, кто на них стоит */
   private addCollisions(ground: LevelMap["ground"]): void {
-    const { player, bandits, crates, debris } = this
+    const { player, enemies, crates, debris } = this
     const { daggers, shurikens, pickups } = this
     const { add } = this.physics
 
@@ -245,7 +291,7 @@ export class Level extends Phaser.Scene {
     add.collider(crates, crates)
     add.collider(player, ground)
     add.collider(player, crates)
-    add.collider(bandits, ground)
+    add.collider(enemies, ground)
     add.collider(debris, ground)
     add.collider(pickups, ground)
     // Обломки и предметы лежат на стоящем ящике, а падающий их накрывает.
@@ -254,12 +300,12 @@ export class Level extends Phaser.Scene {
     add.collider(crates, debris, undefined, settled)
     add.collider(crates, pickups, undefined, settled)
 
-    // Разбойник твёрдый: сквозь него не пройти, только перепрыгнуть. Касание не ранит,
-    // а с головы герой соскальзывает. Смотрим на касание разбойника, а не героя: у героя
+    // Противник твёрдый: сквозь него не пройти, только перепрыгнуть. Касание не ранит,
+    // а с головы герой соскальзывает. Смотрим на касание противника, а не героя: у героя
     // под ногами может быть ящик
-    add.collider(player, bandits, (_player, object) => {
-      const bandit = object as Bandit
-      if (bandit.body.touching.up) player.slideOff(bandit.x)
+    add.collider(player, enemies, (_player, object) => {
+      const enemy = object as Enemy
+      if (enemy.body.touching.up) player.slideOff(enemy.x)
     })
 
     // Кинжал втыкается в землю, стены и ящики; сквозь мостки пролетает: они твёрдые только сверху
@@ -272,7 +318,7 @@ export class Level extends Phaser.Scene {
       if (dagger.harmful) this.daggerHit(dagger)
     })
 
-    // Сюрикен ранит разбойника и разбивает ящик, а от земли и стен летят искры
+    // Сюрикен ранит противника и разбивает ящик, а от земли и стен летят искры
     add.collider(shurikens, ground, (object) => {
       const shuriken = object as Shuriken
       showHitSparks(this, shuriken.x, shuriken.y)
@@ -283,12 +329,12 @@ export class Level extends Phaser.Scene {
       shuriken.recycle()
       this.breakCrate(crate as Crate, shuriken.direction)
     })
-    add.overlap(bandits, shurikens, (bandit, object) => {
+    add.overlap(enemies, shurikens, (enemy, object) => {
       const shuriken = object as Shuriken
       shuriken.recycle()
       const x = shuriken.x + SPARKS.depth * shuriken.direction
       showHitSparks(this, x, shuriken.y)
-      ;(bandit as Bandit).hurt(shuriken.x - shuriken.direction)
+      ;(enemy as Enemy).hurt(shuriken.x - shuriken.direction)
     })
 
     add.overlap(player, pickups, (_player, object) => {
@@ -297,18 +343,30 @@ export class Level extends Phaser.Scene {
     })
   }
 
-  /** Клинок ранит разбойников, до которых достал */
-  private strikeBandits(area: Box): void {
-    for (const bandit of this.bandits) {
-      if (bandit.dead || !overlaps(area, bandit.body)) continue
-      if (!this.player.strike(bandit)) continue
-      const { left, right, top, bottom } = bandit.body
+  /** Клинок ранит противников, до которых достал */
+  private strikeEnemies(area: Box): void {
+    for (const enemy of this.enemies) {
+      if (enemy.dead || !overlaps(area, enemy.body)) continue
+      if (!this.player.strike(enemy)) continue
+      const { left, right, top, bottom } = enemy.body
       const x =
         this.player.facing > 0 ? left + SPARKS.depth : right - SPARKS.depth
       const y = Phaser.Math.Clamp(area.bottom - SPARKS.height, top, bottom)
       showHitSparks(this, x, y)
-      bandit.hurt(this.player.x)
+      enemy.hurt(this.player.x)
     }
+  }
+
+  /** Нагината скелета достала героя. Щит удар отбивает, во время неуязвимости он проходит мимо */
+  private skeletonStrikes(skeleton: Skeleton): void {
+    const { strikeArea } = skeleton
+    if (!strikeArea || !overlaps(strikeArea, this.player.body)) return
+    if (this.player.health.protectedMs > 0) {
+      const { top, bottom } = strikeArea
+      const x = this.player.x - skeleton.facing * SPARKS.depth
+      showHitSparks(this, x, (top + bottom) / 2)
+      skeleton.spendStrike()
+    } else if (this.hitPlayer(skeleton.x)) skeleton.spendStrike()
   }
 
   /** Клинок разбивает ящики, до которых достал */
@@ -330,7 +388,7 @@ export class Level extends Phaser.Scene {
     showHitSparks(this, x, y)
     dagger.deflect(direction)
     // Дальше летит за спинами: поверх разбойника казалось бы, что кинжал попал в него
-    dagger.setBelow(this.bandits[0])
+    dagger.setBelow(this.enemies[0])
   }
 
   /** Разбить ящик ударом в сторону direction. В нём может оказаться предмет */
@@ -370,7 +428,7 @@ export class Level extends Phaser.Scene {
     if (this.hitPlayer(this.player.x - dagger.direction)) dagger.recycle()
   }
 
-  /** Попадание кинжалом по герою. Возвращает true, если засчитано */
+  /** Попадание по герою; fromX — откуда пришло. Возвращает true, если засчитано */
   private hitPlayer(fromX: number): boolean {
     if (this.failed || !this.player.hurt(fromX)) return false
     this.healthLost()

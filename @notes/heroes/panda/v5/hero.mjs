@@ -7,7 +7,7 @@
 // Корпус развёрнут к зрителю в три четверти: правые рука и нога — ближние, на картинке они
 // слева; левые — дальние, справа, темнее и частично за корпусом. Позы стоят на скелете
 // с постоянной длиной костей (figure.mjs), поэтому в движении руки и ноги не растягиваются
-import { add, bone, drawRows, joint, limb, mix } from "./figure.mjs"
+import { add, bladeTrail, bone, drawRows, joint, limb, mix } from "./figure.mjs"
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
 import { INK, STEEL } from "./palette.mjs"
 import { shurikenPixels } from "./shuriken.mjs"
@@ -46,6 +46,9 @@ const CORD = ["#3a1411", "#642019", "#8f3226", "#b64e38", "#d9775a"]
 /** Завитки на зелёном */
 const ORNAMENT = { near: "#93bb8c", far: "#4f8468" }
 const CLAW = "#1b1312"
+
+/** Последняя строка подошв: вприсядку ноги и полы доспеха ложатся на землю и ниже неё не идут */
+const SOLE = 46
 
 /** Контур подкрашен под материал: одинаковые чёрные обводки резали бы фигуру на куски */
 const EDGE = {
@@ -273,7 +276,7 @@ const bucklePart = ([dx, dy]) =>
  * angle — куда висит: 270 — вниз, 180 — назад; half — полуширина. От пояса к краю бежит волна
  */
 function clothPart(side, from, { angle, wave, length, half }) {
-  const layer = new Layer({ edge: EDGE.jade })
+  const layer = new Layer({ edge: EDGE.jade, floor: SOLE })
   const a = (angle * Math.PI) / 180
   const dir = [Math.cos(a), -Math.sin(a)]
   const across = [-dir[1], dir[0]]
@@ -384,7 +387,7 @@ function legParts(side, hip, [x, y, step]) {
   const ankle = [x, y]
   const knee = joint(hip, ankle, LEG.thigh, LEG.shin, 1)
   const leg = limb(
-    new Layer({ edge: EDGE.fur }),
+    new Layer({ edge: EDGE.fur, floor: SOLE }),
     [hip, knee, mix(knee, ankle, 0.6)],
     [4.9, 4.2, 3.4],
     FUR[side],
@@ -409,7 +412,7 @@ function legParts(side, hip, [x, y, step]) {
   const waist = add(hip, [0, -2])
   const hem = mix(mix(waist, knee, 0.56), add(waist, [0, 4.2]), 0.55)
   const down = (t) => mix(waist, hem, t)
-  const skirt = new Layer({ edge: EDGE.jade })
+  const skirt = new Layer({ edge: EDGE.jade, floor: SOLE })
   limb(skirt, [down(0), down(0.76)], [5.2, 5.2], JADE[side], { cutEnd: true })
   limb(skirt, [down(0.82), down(1)], [5.4, 5.4], GOLD[side], {
     cutStart: true,
@@ -470,11 +473,11 @@ function armParts(side, shoulder, elbow, hand, claws) {
     FIST_COLORS,
   )
   if (claws) {
-    const length = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1])
-    const [dx, dy] = [
-      (hand[0] - elbow[0]) / length,
-      (hand[1] - elbow[1]) / length,
-    ]
+    // лапа на земле смотрит вперёд, в воздухе — туда же, куда предплечье
+    const to =
+      claws === "ground" ? [1, 0.15] : [hand[0] - elbow[0], hand[1] - elbow[1]]
+    const length = Math.hypot(...to)
+    const [dx, dy] = [to[0] / length, to[1] / length]
     for (const k of [-1.6, 0.2, 2])
       fist.set(x + dx * 3 - dy * k, y + dy * 3 + dx * k, CLAW)
   }
@@ -542,47 +545,6 @@ const TRAIL = [
   { from: 0.28, colors: [SABER.edge, "#5ef06e90", "#4fe06460"] },
   { from: 0, colors: ["#5ef06e90", "#4fe06450", "#4fe06430"] },
 ]
-/**
- * След удара — серп вдоль дуги, по которой прошёл клинок: у клинка он толщиной width, к хвосту
- * сходит на нет. axis и angle — сам клинок, radius — радиус дуги, sweep — её длина в градусах:
- * + клинок пришёл сверху, − снизу. squash сжимает дугу по высоте, чтобы она не уходила под
- * землю, fade — на сколько ступеней след уже погас
- */
-function trailPart(
-  axis,
-  angle,
-  { radius, sweep, width, squash = 1, fade = 0 },
-) {
-  const layer = new Layer({ edge: null })
-  const a = (angle * Math.PI) / 180
-  // клинок лежит на радиусе дуги, его кончик — на самой дуге
-  const [tx, ty] = axis[1]
-  const [cx, cy] = [
-    tx - Math.cos(a) * radius,
-    ty + Math.sin(a) * radius * squash,
-  ]
-  const start = (Math.atan2(Math.sin(a), Math.cos(a)) * 180) / Math.PI
-  for (let y = Math.floor(cy - radius); y <= cy + radius; y++) {
-    for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
-      const [ex, ey] = [x - cx, (cy - y) / squash]
-      const passed = (Math.atan2(ey, ex) * 180) / Math.PI - start
-      const t = 1 - passed / sweep // 1 у клинка, 0 на конце хвоста
-      if (t < 0 || t > 1) continue
-      const depth = radius - Math.hypot(ex, ey)
-      const thick = width * Math.sin((Math.min(1, t * 1.15) * Math.PI) / 2)
-      if (depth < 0 || depth > thick) continue
-      const band = TRAIL[TRAIL.findIndex(({ from }) => t >= from) + fade]
-      if (band)
-        layer.set(
-          x,
-          y,
-          band.colors[depth < 1.1 ? 0 : depth < thick * 0.55 ? 1 : 2],
-        )
-    }
-  }
-  return layer
-}
-
 /** Сюрикен в кулаке: зажат за лезвие, поэтому торчит из него вверх */
 const HELD_SHURIKEN = { tip: 3.7, notch: 1.6, hole: 0.5 }
 function heldShurikenPart([x, y]) {
@@ -637,13 +599,14 @@ const TURN = {
  *   beard              насколько конец бороды отстаёт от головы, px: − назад, + вперёд
  *   saber              направление клинка, градусы: 0 — вперёд, 90 — вверх
  *   visible            какая доля клинка видна, если он повёрнут к зрителю; нет — весь
- *   trail              след клинка в ударе, см. trailPart
+ *   trail              след клинка в ударе, см. bladeTrail в figure.mjs
  *   grip               верхний кулак при хвате двумя руками; локти сгибаются сами
  *   hand               кулак с мечом, если меч в одной ближней руке; локоть сгибается сам
  *   arm                то же в ударе, но рука задана углами плеча и предплечья от вертикали
  *                      вниз, + вперёд: кулак и меч идут за плечом
  *   far                свободная дальняя рука: углы плеча и предплечья от вертикали вниз,
  *                      + вперёд
+ *   paw                вместо far: точка, в которую упирается её лапа; локоть сгибается сам
  *   shuriken           в свободной руке сюрикен
  *   nearFoot, farFoot  щиколотка [x, y] и положение лапы из PAWS
  *   cloth              полотнища под поясом: angle — куда висит переднее, back — заднее, если
@@ -977,6 +940,194 @@ const throwPoses = Object.entries(throws).flatMap(([tag, at]) =>
   THROW.map((_, i) => pose({ ...at(i), tag, ms: 45 })),
 )
 
+// ---------- вприсядку ----------
+
+// Медведь припадает к земле: спина горбом, голова впереди, свободная лапа упирается в землю,
+// меч отведён назад. Вместе с ушами он ниже двух тайлов (32 px): пролезает в низкий проход,
+// а кинжал разбойника проходит у него над головой
+const CROUCH = {
+  turn: 0.9,
+  body: [-1, 5.4],
+  chest: [3.4, 5.6],
+  head: [2.6, 4],
+  saber: 175,
+  hand: [-1.6, 40.4],
+  paw: [33.6, 44],
+  nearFoot: [7.4, 44, "flat"],
+  farFoot: [20, 44, "flat"],
+  cloth: { angle: 236, back: 194, wave: 0 },
+}
+
+// Замер: дышит так же, как в стойке, раз за цикл моргает
+const CROUCH_FRAMES = 8
+const crouch = Array.from({ length: CROUCH_FRAMES }, (_, i) => {
+  const inhale = i >= 2 && i < 6 ? -1 : 0
+  const late = i >= 3 && i < 7 ? -1 : 0
+  const blink = i === 5
+  const wave = (i / CROUCH_FRAMES) * CYCLE
+  return pose({
+    ...CROUCH,
+    tag: "crouch",
+    ms: blink ? 130 : 190,
+    chest: add(CROUCH.chest, [0, inhale]),
+    head: add(CROUCH.head, [0, late - inhale]),
+    face: blink ? SHUT_FACE : FACE,
+    hand: add(CROUCH.hand, [0, late]),
+    cloth: { ...CROUCH.cloth, angle: 236 + 3 * Math.sin(wave), wave },
+  })
+})
+
+// Крадётся на трёх лапах: свободная рука шагает вместе с дальней ногой, как у медведя.
+// Стопа — относительно бедра, лапа — относительно плеча. На земле обе уходят назад на 5 px
+// за кадр в 65 мс: это 77 px/с (SNEAK_ANIMATION_SPEED в Player.ts)
+const CREEP = {
+  foot: [
+    [7, 44, "flat"],
+    [2, 44, "flat"],
+    [-3, 44, "flat"],
+    [-8, 43, "push"],
+    [-8.4, 41, "hang"],
+    [-3, 40.6, "hang"],
+    [3, 41.6, "flat"],
+    [7.4, 42.6, "flat"],
+  ],
+  paw: [
+    [6, 44],
+    [1, 44],
+    [-4, 44],
+    [-9, 43.6],
+    [-7, 40],
+    [-1, 38.4],
+    [5, 39],
+    [8, 41.4],
+  ],
+}
+const sneak = CREEP.foot.map((_, i) => {
+  const at = (table, from, k) => {
+    const [dx, ...rest] = table[k % table.length]
+    return [from + dx, ...rest]
+  }
+  const wave = (i / 4) * CYCLE
+  const bob = [0.6, 0, -0.6, 0][i % 4]
+  return pose({
+    ...CROUCH,
+    tag: "sneak",
+    ms: 65,
+    body: [-1, 5 + bob],
+    chest: [3.6, 5.6],
+    head: [2.6, 4 - bob * 0.4],
+    beard: -0.6 + 0.5 * Math.sin(wave),
+    hand: [-1.4 + 1.4 * Math.sin(wave / 2), 40 + bob * 0.6],
+    paw: at(CREEP.paw, 30.4, i + 1),
+    nearFoot: at(CREEP.foot, 11, i),
+    farFoot: at(CREEP.foot, 18, i + 4),
+    cloth: {
+      angle: 224 + 5 * Math.sin(wave),
+      back: 190 + 4 * Math.sin(wave),
+      wave,
+    },
+  })
+})
+
+// Удары вприсядку — те же семь кадров, что у остальных, но дуга низкая и плоская: под потолком
+// не размахнуться. Меч позади, поэтому серию начинает удар снизу вверх. Кончается она там же
+const CROUCH_CUTS = {
+  down: [
+    { arm: [78, 122], saber: 30, lean: [0.6, -0.2] },
+    { arm: [66, 130], saber: 40, lean: [-0.6, -0.2] },
+    {
+      arm: [82, 80],
+      saber: -10,
+      lean: [2.4, 0.2],
+      trail: { radius: 39, sweep: 78, width: 11, squash: 0.62 },
+    },
+    {
+      arm: [78, 76],
+      saber: -13,
+      lean: [2.6, 0.2],
+      trail: { radius: 39, sweep: 48, width: 7, squash: 0.62, fade: 1 },
+    },
+    { arm: [76, 78], saber: -11, lean: [2.4, 0.2] },
+  ],
+  up: [
+    { arm: [-62, -88], saber: 184, visible: 0.9, lean: [-0.6, 0] },
+    { arm: [-70, -98], saber: 178, visible: 0.88, lean: [-1.4, 0.2] },
+    {
+      arm: [78, 88],
+      saber: 4,
+      lean: [2.2, 0],
+      trail: { radius: 39, sweep: -128, width: 10, squash: 0.26 },
+    },
+    {
+      arm: [90, 104],
+      saber: 22,
+      lean: [2.4, -0.2],
+      trail: { radius: 39, sweep: -80, width: 7, squash: 0.4, fade: 1 },
+    },
+    { arm: [90, 108], saber: 30, lean: [2.2, -0.2] },
+  ],
+}
+/** Последние два кадра: меч низом возвращается за спину */
+const CROUCH_SHEATHE = [
+  { arm: [36, 96], saber: -4, visible: 0.5, lean: [1.4, 0] },
+  { hand: [0.4, 40.4], saber: 178, lean: [0.4, 0] },
+]
+// Бросок вприсядку: рука взлетает не выше потолка в два тайла, сюрикен летит у самой земли
+const CROUCH_THROW = [
+  { far: [120, 190], lean: [-0.6, 0], shuriken: true },
+  { far: [138, 206], lean: [-1.4, 0], shuriken: true },
+  { far: [94, 88], lean: [2, 0.2] },
+  { far: [70, 60], lean: [1.8, 0.2] },
+  { far: [50, 76], lean: [0.8, 0] },
+]
+/** Поза удара или броска: lean — сдвиг груди, roars — в каком кадре герой рычит */
+const crouchAttack = (tag, table, roars) =>
+  table.map(({ lean: chest, ...rest }, i) =>
+    pose({
+      ...CROUCH,
+      ...rest,
+      // рука занята: в землю не упирается
+      ...(rest.far && { paw: undefined }),
+      tag,
+      ms: 45,
+      chest: add(CROUCH.chest, chest),
+      face: roars(i) ? ROAR_FACE : FACE,
+      beard: i === 2 ? -1 : 0,
+    }),
+  )
+const crouchAttacks = [
+  ...Object.entries({ Down: "down", Up: "up" }).flatMap(([suffix, cut]) =>
+    crouchAttack(
+      `crouchStrike${suffix}`,
+      [...CROUCH_CUTS[cut], ...CROUCH_SHEATHE],
+      (i) => i > 0 && i < 5,
+    ),
+  ),
+  ...crouchAttack("crouchThrow", CROUCH_THROW, (i) => i === 1 || i === 2),
+]
+
+// Попадание под низким потолком: выпрямиться некуда, герой вздрагивает и вжимается в землю
+const crouchHurt = [
+  pose({
+    ...CROUCH,
+    tag: "crouchHurt",
+    ms: 90,
+    chest: [0.6, 5],
+    head: [1, 3.6],
+    face: SNARL_FACE,
+    beard: 1,
+    paw: [30, 41],
+    farFoot: [21, 43, "heel"],
+  }),
+  pose({
+    ...CROUCH,
+    tag: "crouchHurt",
+    ms: 100,
+    head: [2, 4.6],
+    face: SNARL_FACE,
+  }),
+]
+
 const POSES = [
   ...idle,
   ...run,
@@ -1106,6 +1257,10 @@ const POSES = [
   }),
   ...strikePoses,
   ...throwPoses,
+  ...crouch,
+  ...sneak,
+  ...crouchAttacks,
+  ...crouchHurt,
 ]
 
 // ---------- сборка ----------
@@ -1140,14 +1295,22 @@ function armsAndSword(p, chest) {
   // При хвате двумя руками локоть отведён наружу: так рука не закрывает грудь с бородой
   const farElbow = p.grip
     ? joint(far, p.grip, ARM.upper * k, ARM.fore * k, 1)
-    : bone(far, p.far[0], ARM.upper * k)
-  const farHand = p.grip ?? bone(farElbow, p.far[1], ARM.fore * k)
+    : p.paw
+      ? joint(far, p.paw, ARM.upper * k, ARM.fore * k, -1)
+      : bone(far, p.far[0], ARM.upper * k)
+  const farHand = p.grip ?? p.paw ?? bone(farElbow, p.far[1], ARM.fore * k)
   return {
     saber,
     shoulders: { near, far },
     near: armParts("near", near, elbow, hand, false),
     far: {
-      ...armParts("far", far, farElbow, farHand, !p.grip && !p.shuriken),
+      ...armParts(
+        "far",
+        far,
+        farElbow,
+        farHand,
+        p.paw ? "ground" : !p.grip && !p.shuriken,
+      ),
       hand: farHand,
     },
   }
@@ -1167,7 +1330,17 @@ function drawPose(p) {
   // Голова поверх ближнего плеча, но под наплечником: щека уходит за его край.
   // Рукоять между кулаками, клинок поверх всего
   const { frame, clipped } = composite([
-    ...(p.trail ? [trailPart(saber.axis, p.saber, p.trail)] : []),
+    ...(p.trail
+      ? [
+          bladeTrail(
+            new Layer({ edge: null }),
+            saber.axis[1],
+            p.saber,
+            p.trail,
+            TRAIL,
+          ),
+        ]
+      : []),
     ...(back ? [clothPart("far", add([8.5, 32], p.body), backCloth)] : []),
     ...(p.shuriken ? [heldShurikenPart(far.hand)] : []),
     ...(twoHanded ? [] : [far.forearm, far.fist]),

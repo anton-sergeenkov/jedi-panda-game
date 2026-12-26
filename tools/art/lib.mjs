@@ -251,14 +251,16 @@ export class Img {
  */
 export function frameLayers(width, height, ox = 0, oy = 0) {
   class Layer {
-    constructor({ edge = "o", soft = false } = {}) {
+    constructor({ edge = "o", soft = false, floor = Infinity } = {}) {
       this.px = new Map()
       this.clipped = false // часть не поместилась в кадр
       this.edge = edge // цвет контура вокруг части, null — без контура
       this.soft = soft // мягкий контур (свечение) ложится только на пустые пиксели
+      this.floor = floor // нижняя строка части: дальше она лежит на земле и не рисуется
     }
 
     set(x, y, c) {
+      if (Math.round(y) > this.floor) return this
       x = Math.round(x) + ox
       y = Math.round(y) + oy
       if (x < 0 || y < 0 || x >= width || y >= height) {

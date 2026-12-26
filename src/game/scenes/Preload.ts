@@ -30,6 +30,7 @@ export class Preload extends Phaser.Scene {
     for (const sprite of [
       ASSETS.hero,
       ASSETS.bandit,
+      ASSETS.skeleton,
       ASSETS.hit,
       ASSETS.shuriken,
       ASSETS.crate,

@@ -102,3 +102,11 @@ export const CANE = {
 }
 
 export const LACQUER = { base: "#2a2028", light: "#4a3a4c" }
+
+/** Призрачный огонь: глаза скелетов, жаровни во дворе храма. От сердцевины к краю */
+export const GHOST = {
+  core: "#effcff",
+  light: "#9beaff",
+  base: "#4aa8ec",
+  dark: "#2c5fb4",
+}

@@ -6,13 +6,14 @@ import {
   healthTuning,
   playerTuning,
   shurikenTuning,
+  skeletonTuning,
   swordTuning,
 } from "../tuning"
 import { debugInfo } from "./debugInfo"
 
 /**
  * Dev-панель: FPS, состояние и здоровье героя, параметры героя, ящиков и противников на лету.
- * maxHealth героя и разбойника и запаса сюрикенов в панели нет: они применяются только при старте
+ * maxHealth героя и противников и запаса сюрикенов (max) в панели нет: они применяются только при старте
  * уровня.
  * Показать или скрыть — клавиша ` (Ё). Возвращает функцию удаления панели.
  */
@@ -37,6 +38,7 @@ export function createDevPanel(game: Phaser.Game): () => void {
 
   const hero = pane.addFolder({ title: "playerTuning" })
   hero.addBinding(playerTuning, "runSpeed", { min: 50, max: 800, step: 5 })
+  hero.addBinding(playerTuning, "crouchSpeed", { min: 20, max: 400, step: 5 })
   hero.addBinding(playerTuning, "groundAcceleration", {
     min: 200,
     max: 5000,
@@ -113,7 +115,7 @@ export function createDevPanel(game: Phaser.Game): () => void {
   bandit.addBinding(banditTuning, "sightRangeY", { min: 0, max: 64, step: 1 })
   for (const key of [
     "hitStunMs",
-    "firstThrowDelayMs",
+    "firstAttackDelayMs",
     "cooldownMinMs",
     "cooldownMaxMs",
     "windUpMs",
@@ -127,6 +129,37 @@ export function createDevPanel(game: Phaser.Game): () => void {
     step: 8,
   })
   addCopyButton(bandit, banditTuning)
+
+  const skeleton = pane.addFolder({ title: "skeletonTuning", expanded: false })
+  skeleton.addBinding(skeletonTuning, "sightRangeX", {
+    min: 0,
+    max: 640,
+    step: 8,
+  })
+  skeleton.addBinding(skeletonTuning, "sightRangeY", {
+    min: 0,
+    max: 64,
+    step: 1,
+  })
+  skeleton.addBinding(skeletonTuning, "walkSpeed", {
+    min: 0,
+    max: 300,
+    step: 5,
+  })
+  for (const key of ["strikeDistance", "reach"] as const) {
+    skeleton.addBinding(skeletonTuning, key, { min: 16, max: 120, step: 1 })
+  }
+  for (const key of [
+    "hitStunMs",
+    "firstAttackDelayMs",
+    "cooldownMinMs",
+    "cooldownMaxMs",
+    "windUpMs",
+    "hitMs",
+  ] as const) {
+    skeleton.addBinding(skeletonTuning, key, { min: 0, max: 5000, step: 10 })
+  }
+  addCopyButton(skeleton, skeletonTuning)
 
   function addCopyButton(folder: FolderApi, values: object): void {
     folder.addButton({ title: "Копировать значения" }).on("click", () => {

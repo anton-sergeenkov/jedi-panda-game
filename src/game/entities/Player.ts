@@ -19,46 +19,85 @@ import { HitFlash } from "./HitFlash"
 import { ShieldAura } from "./ShieldAura"
 
 /**
- * Совпадают с тегами анимаций в hero.json. У jump и fall есть ещё runJump и runFall —
- * то же самое в прыжке с разбега. У attack тегов шесть, у throw — четыре, см. showStrike
- * и showThrow
+ * Совпадают с тегами анимаций в hero.json: crouch — присел, sneak — крадётся вприсядку. У jump
+ * и fall есть ещё runJump и runFall — то же самое в прыжке с разбега, у hurt — crouchHurt.
+ * У attack тегов восемь, у throw — пять, см. showStrike и showThrow
  */
 export type PlayerState =
-  "idle" | "run" | "jump" | "fall" | "attack" | "throw" | "hurt"
+  | "idle"
+  | "run"
+  | "crouch"
+  | "sneak"
+  | "jump"
+  | "fall"
+  | "attack"
+  | "throw"
+  | "hurt"
 
 /**
  * Хитбокс уже спрайта 96×64 и стоит по центру кадра: наплечники и меч не цепляются
- * за края платформ, а при развороте влево хитбокс остаётся на месте. По высоте — от глаз
- * до стоп
+ * за края платформ, а при развороте влево хитбокс остаётся на месте. Высота зависит от стойки
  */
-const BODY = { width: 14, height: 34, offsetX: 41, offsetY: 30 }
+const BODY = { width: 14, offsetX: 41 }
+
+/** Стойка: хитбокс по высоте (от глаз до стоп), докуда достаёт клинок и откуда летит сюрикен */
+interface Stance {
+  height: number
+  offsetY: number
+  /** Насколько высоко от стоп достаёт клинок, px */
+  strikeHeight: number
+  /** На какой высоте от стоп вылетает сюрикен, px: там вытянутая рука */
+  throwHeight: number
+}
+/** Во весь рост. Клинок достаёт чуть выше головы */
+const STANDING: Stance = {
+  height: 34,
+  offsetY: 30,
+  strikeHeight: 46,
+  throwHeight: 24,
+}
+/**
+ * Вприсядку. Ниже двух тайлов: герой пролезает в низкий проход, а кинжал разбойника
+ * (23–27 px над землёй) пролетает над головой
+ */
+const CROUCHED: Stance = {
+  height: 22,
+  offsetY: 42,
+  strikeHeight: 26,
+  throwHeight: 14,
+}
 
 /** Точка привязки — середина фигуры, 24 px над стопами. Выше в кадре — запас под взмах меча */
 const ORIGIN = { x: 0.5, y: 40 / 64 }
 
 /** Скорость, на которую нарисован бег: стопа уходит назад на 7 px за кадр в 45 мс */
 const RUN_ANIMATION_SPEED = 156
+/** То же вприсядку: 5 px за кадр в 65 мс */
+const SNEAK_ANIMATION_SPEED = 77
 
 /** Сколько кадров удара приходится на каждую его фазу (CUTS в tools/art/hero.mjs) */
 const STRIKE_FRAMES = { windUp: 2, hit: 2, recover: 3 }
 /** Быстрее этого вперёд, px/с, герой бьёт и бросает на бегу, медленнее — с места, выпадом */
 const RUN_ATTACK_SPEED = 60
-/** Насколько высоко от стоп достаёт клинок, px: чуть выше головы */
-const STRIKE_HEIGHT = 46
 
 /** Сколько кадров броска приходится на каждую его фазу (THROW в tools/art/hero.mjs) */
 const THROW_FRAMES = { windUp: 2, recover: 3 }
-/**
- * Откуда вылетает сюрикен: от середины героя вперёд и от стоп вверх, px. По высоте это вытянутая
- * рука, а по ширине — сам герой: за вытянутой рукой уже может быть стена
- */
-const THROW_FROM = { x: 8, y: -24 }
+/** Насколько впереди середины героя вылетает сюрикен, px: за вытянутой рукой уже может быть стена */
+const THROW_FROM_X = 8
 
 /** Период мигания во время неуязвимости */
 const BLINK_MS = 70
 
-/** Бросок сюрикена: из точки x, y в сторону direction (1 — вправо, −1 — влево) */
-export type ThrowShuriken = (x: number, y: number, direction: number) => void
+/** Запас при проверке места над головой, px: стена, к которой герой прижался, ему не мешает */
+const HEADROOM_GAP = 1
+
+/** Что нужно герою от уровня */
+export interface PlayerWorld {
+  /** Бросить сюрикен из точки x, y в сторону direction (1 — вправо, −1 — влево) */
+  throwShuriken: (x: number, y: number, direction: number) => void
+  /** Свободно ли место: нет ни стен, ни ящиков */
+  isFree: (area: Box) => boolean
+}
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body
@@ -67,7 +106,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   readonly shurikens = new Supply(shurikenTuning.max)
 
   private readonly actions: InputActions
-  private readonly throwShuriken: ThrowShuriken
+  private readonly world: PlayerWorld
   private readonly jumpAssist = new JumpAssist()
   private readonly sword = new SwordStrike()
   /** Кого этот взмах уже задел: одного врага он ранит один раз */
@@ -82,6 +121,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
    * где был на земле: от этого зависит, какую анимацию играют jump и fall
    */
   private swordBehind = false
+  private stance = STANDING
   /** Сколько мс ещё не слушается управления после попадания */
   private stunLeft = 0
 
@@ -90,11 +130,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     x: number,
     y: number,
     actions: InputActions,
-    throwShuriken: ThrowShuriken,
+    world: PlayerWorld,
   ) {
     super(scene, x, y, ASSETS.hero)
     this.actions = actions
-    this.throwShuriken = throwShuriken
+    this.world = world
     // До первого приземления — точка появления
     this.ground = y
     // Контур щита — до самого героя, чтобы оказаться под ним
@@ -102,9 +142,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this)
     scene.physics.add.existing(this)
     this.setOrigin(ORIGIN.x, ORIGIN.y)
-    this.body
-      .setSize(BODY.width, BODY.height)
-      .setOffset(BODY.offsetX, BODY.offsetY)
+    this.takeStance(STANDING)
     this.setCollideWorldBounds(true)
 
     // Анимации из тегов Aseprite — локальные для этого спрайта,
@@ -114,8 +152,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const grounded = () => this.body.blocked.down
     const airborne = (): PlayerState =>
       this.body.velocity.y < 0 ? "jump" : "fall"
-    const landed = (): PlayerState =>
-      this.actions.axisX() !== 0 ? "run" : "idle"
+    const onFoot = (): PlayerState => {
+      const moving = this.actions.axisX() !== 0
+      if (this.crouching) return moving ? "sneak" : "crouch"
+      return moving ? "run" : "idle"
+    }
+    // Кнопку отпустил — ещё тормозит: шаг доигрывается до остановки
+    const stopped = () =>
+      this.actions.axisX() === 0 && Math.abs(this.body.velocity.x) < 10
 
     this.fsm = new StateMachine<PlayerState>(
       {
@@ -124,10 +168,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             this.swordBehind = false
             this.play({ key: "idle", repeat: -1 })
           },
-          update: () => {
-            if (!grounded()) return airborne()
-            if (this.actions.axisX() !== 0) return "run"
-          },
+          update: () => (grounded() ? onFoot() : airborne()),
         },
         run: {
           enter: () => {
@@ -145,41 +186,64 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           },
           update: () => {
             if (!grounded()) return airborne()
-            if (
-              this.actions.axisX() === 0 &&
-              Math.abs(this.body.velocity.x) < 10
-            ) {
-              return "idle"
-            }
+            if (this.crouching || stopped()) return onFoot()
+          },
+        },
+        // Присел: меч позади, как в беге
+        crouch: {
+          enter: () => {
+            this.swordBehind = true
+            this.play({ key: "crouch", repeat: -1 })
+          },
+          update: () => (grounded() ? onFoot() : airborne()),
+        },
+        // Крадётся. Темп шагов — тоже под скорость
+        sneak: {
+          enter: () => {
+            this.swordBehind = true
+            this.play({
+              key: "sneak",
+              repeat: -1,
+              timeScale: tuning.crouchSpeed / SNEAK_ANIMATION_SPEED,
+            })
+          },
+          exit: () => {
+            this.anims.timeScale = 1
+          },
+          update: () => {
+            if (!grounded()) return airborne()
+            if (!this.crouching || stopped()) return onFoot()
           },
         },
         jump: {
           enter: () => this.play(this.swordBehind ? "runJump" : "jump"),
           update: () => {
-            if (grounded()) return landed()
+            if (grounded()) return onFoot()
             if (this.body.velocity.y >= 0) return "fall"
           },
         },
         fall: {
           enter: () => this.play(this.swordBehind ? "runFall" : "fall"),
           update: () => {
-            if (grounded()) return landed()
+            if (grounded()) return onFoot()
             // Прыгнул сразу после схода с края (coyote time)
             if (this.body.velocity.y < 0) return "jump"
           },
         },
-        // Удар мечом на месте, на бегу или в воздухе: движение он не прерывает
+        // Удар мечом на месте, на бегу, в воздухе или вприсядку. Движение он не прерывает,
+        // только крадущийся герой останавливается
         attack: {
           enter: () => {
             // Кадр выбирает showStrike
             this.anims.stop()
-            // Чем бы удар ни начался, кончается он мечом впереди
+            // Чем бы удар ни начался, кончается он мечом впереди. Вприсядку меч уходит
+            // за спину, но это сделает уже crouch
             this.swordBehind = false
           },
           exit: () => this.sword.cancel(),
           update: () => {
             if (this.sword.striking) this.showStrike()
-            else return grounded() ? landed() : airborne()
+            else return grounded() ? onFoot() : airborne()
           },
         },
         // Бросок сюрикена. Движение он тоже не прерывает, а меч остаётся там же, где был
@@ -189,19 +253,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           exit: () => this.shurikenThrow.cancel(),
           update: () => {
             if (this.shurikenThrow.throwing) this.showThrow()
-            else return grounded() ? landed() : airborne()
+            else return grounded() ? onFoot() : airborne()
           },
         },
         // Отброшен попаданием. Побеждённый герой так и остаётся в этой позе
         hurt: {
           enter: () => {
-            this.swordBehind = false
-            this.play("hurt")
+            this.swordBehind = this.crouching
+            this.play(this.crouching ? "crouchHurt" : "hurt")
           },
           update: () => {
             if (this.stunLeft > 0 || this.dead) return
-            if (!grounded()) return airborne()
-            return landed()
+            return grounded() ? onFoot() : airborne()
           },
         },
       },
@@ -215,6 +278,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   get dead(): boolean {
     return this.health.dead
+  }
+
+  get crouching(): boolean {
+    return this.stance === CROUCHED
   }
 
   /** По ней противники решают, на одном ли уровне с ними герой */
@@ -234,7 +301,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return strikeArea(
       { x: center.x, feetY: bottom, facing: this.facing },
       swordTuning.reach,
-      STRIKE_HEIGHT,
+      this.stance.strikeHeight,
     )
   }
 
@@ -253,11 +320,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.stunLeft = Math.max(0, this.stunLeft - delta)
     // Отброшенный или побеждённый герой не слушается управления
     const controllable = this.stunLeft === 0 && !this.dead
+    // Присесть можно только на земле, а встать — только если над головой есть место
+    const ducks = grounded && controllable && this.actions.isDown("down")
+    if (ducks) this.takeStance(CROUCHED)
+    else if (this.crouching && this.hasHeadroom()) this.takeStance(STANDING)
+
     // Замах ещё можно развернуть, а начатый удар идёт, куда начат. Пятиться в нём герой
     // не умеет: на земле шаг назад его только останавливает
     const canTurn = !this.sword.striking || this.sword.phase === "windUp"
     let direction = controllable ? this.actions.axisX() : 0
     if (!canTurn && grounded && direction === -this.facing) direction = 0
+
+    // Вприсядку герой идёт медленнее, а на время удара и броска останавливается
+    const attacking = this.sword.striking || this.shurikenThrow.throwing
+    const crouchSpeed = attacking ? 0 : tuning.crouchSpeed
+    const speed = this.crouching ? crouchSpeed : tuning.runSpeed
 
     // Бег: разгон и торможение с ускорением, в воздухе управление слабее.
     // Пока герой отброшен, скорость отброса не гасится
@@ -268,7 +345,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       body.setVelocityX(
         approach(
           body.velocity.x,
-          direction * tuning.runSpeed,
+          direction * speed,
           (acceleration * delta) / 1000,
         ),
       )
@@ -279,8 +356,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.shurikenThrow.lowerHand()
     }
 
-    // Прыжок с coyote time и буфером; отпустил кнопку раньше — прыжок ниже
-    const jumpPressed = controllable && this.actions.justPressed("jump")
+    // Прыжок с coyote time и буфером; отпустил кнопку раньше — прыжок ниже.
+    // Из-под низкого потолка не прыгнуть
+    const jumpPressed =
+      controllable &&
+      this.actions.justPressed("jump") &&
+      (!this.crouching || this.hasHeadroom())
     if (this.jumpAssist.update(delta, grounded, jumpPressed, tuning)) {
       body.setVelocityY(-tuning.jumpVelocity)
     }
@@ -306,17 +387,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
-   * Попадание (сейчас — только кинжалом); fromX — откуда пришёл удар, туда герой и
-   * смотрит, а отбрасывает его в другую сторону. Возвращает true, если попадание засчитано:
+   * Попадание кинжала или нагинаты; fromX — откуда пришёл удар, туда герой и смотрит,
+   * а отбрасывает его в другую сторону. Возвращает true, если попадание засчитано:
    * во время неуязвимости и под щитом оно не считается
    */
   hurt(fromX: number): boolean {
     if (!this.health.hit(healthTuning.invulnerableMs)) return false
     const away = fromX > this.x ? -1 : 1
     this.setFlipX(away > 0)
+    // Присевшего удар поднимает на ноги. Под низким потолком подбросить некуда — только назад
+    if (this.crouching && this.hasHeadroom()) this.takeStance(STANDING)
     this.body.setVelocity(
       away * healthTuning.knockbackX,
-      -healthTuning.knockbackY,
+      this.crouching ? 0 : -healthTuning.knockbackY,
     )
     this.stunLeft = healthTuning.stunMs
     this.hitFlash.start()
@@ -346,10 +429,38 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Вернуть на старт или к контрольной точке (после падения в пропасть) */
   respawn(x: number, y: number): void {
+    this.takeStance(STANDING)
     this.body.reset(x, y)
     this.ground = y
     this.stunLeft = 0
     this.fsm.transition("fall")
+  }
+
+  /**
+   * Встать или присесть: меняется высота хитбокса, стопы остаются на месте. Сам Phaser сдвинет
+   * тело под новый отступ только в следующем кадре, а его низ нужен уже в этом
+   */
+  private takeStance(stance: Stance): void {
+    const { body } = this
+    const shift = stance.offsetY - body.offset.y
+    this.stance = stance
+    body
+      .setSize(BODY.width, stance.height)
+      .setOffset(BODY.offsetX, stance.offsetY)
+    body.position.y += shift
+    body.prevFrame.y += shift
+    body.updateCenter()
+  }
+
+  /** Над присевшим героем хватает места, чтобы встать */
+  private hasHeadroom(): boolean {
+    const { left, right, top, bottom } = this.body
+    return this.world.isFree({
+      left: left + HEADROOM_GAP,
+      right: right - HEADROOM_GAP,
+      top: bottom - STANDING.height + HEADROOM_GAP,
+      bottom: top,
+    })
   }
 
   /**
@@ -385,51 +496,56 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.fsm.transition("throw")
     }
     if (step === "release" && this.shurikens.take()) {
-      this.throwShuriken(
-        this.body.center.x + THROW_FROM.x * this.facing,
-        this.body.bottom + THROW_FROM.y,
+      this.world.throwShuriken(
+        this.body.center.x + THROW_FROM_X * this.facing,
+        this.body.bottom - this.stance.throwHeight,
         this.facing,
       )
     }
   }
 
-  /** Герой бежит туда, куда смотрит: ноги в ударе и броске — как в беге */
-  private get runningForward(): boolean {
-    return this.body.velocity.x * this.facing > RUN_ATTACK_SPEED
+  /** Что делают ноги в ударе и броске: крадущийся остановился, бегущий вперёд — бежит */
+  private get legs(): "crouch" | "air" | "run" | "stand" {
+    if (this.crouching) return "crouch"
+    if (!this.body.blocked.down) return "air"
+    const runs = this.body.velocity.x * this.facing > RUN_ATTACK_SPEED
+    return runs ? "run" : "stand"
   }
 
   /**
    * Кадр удара: рука и меч — по фазе взмаха, ноги — по движению. Теги: strike — с места,
-   * runStrike — на бегу, airStrike — в воздухе, у каждого Down (сверху вниз) и Up (снизу вверх).
-   * Кадры у всех шести совпадают, поэтому посреди взмаха ноги могут смениться
+   * runStrike — на бегу, airStrike — в воздухе, crouchStrike — вприсядку, у каждого Down (сверху
+   * вниз) и Up (снизу вверх). Кадры у всех восьми совпадают, поэтому посреди взмаха ноги могут
+   * смениться
    */
   private showStrike(): void {
-    const legs = !this.body.blocked.down
-      ? "airStrike"
-      : this.runningForward
-        ? "runStrike"
-        : "strike"
+    const tag = {
+      stand: "strike",
+      run: "runStrike",
+      air: "airStrike",
+      crouch: "crouchStrike",
+    }[this.legs]
     const { frames } = this.anims.get(
-      legs + (this.sword.cut === "down" ? "Down" : "Up"),
+      tag + (this.sword.cut === "down" ? "Down" : "Up"),
     )
     this.anims.setCurrentFrame(frames[this.sword.frame(STRIKE_FRAMES)])
   }
 
   /**
    * Кадр броска: рука — по фазе, ноги — по движению, меч — там, где был. Теги: throw — с места,
-   * runThrow — на бегу, airThrow и runAirThrow — в воздухе с мечом впереди и позади
+   * runThrow — на бегу, crouchThrow — вприсядку, airThrow и runAirThrow — в воздухе с мечом
+   * впереди и позади
    */
   private showThrow(): void {
-    const grounded = this.body.blocked.down
-    if (grounded) this.swordBehind = this.runningForward
-    const legs = grounded
-      ? this.swordBehind
-        ? "runThrow"
-        : "throw"
-      : this.swordBehind
-        ? "runAirThrow"
-        : "airThrow"
-    const { frames } = this.anims.get(legs)
+    const { legs } = this
+    if (legs !== "air") this.swordBehind = legs !== "stand"
+    const tag = {
+      stand: "throw",
+      run: "runThrow",
+      air: this.swordBehind ? "runAirThrow" : "airThrow",
+      crouch: "crouchThrow",
+    }[legs]
+    const { frames } = this.anims.get(tag)
     this.anims.setCurrentFrame(frames[this.shurikenThrow.frame(THROW_FRAMES)])
   }
 

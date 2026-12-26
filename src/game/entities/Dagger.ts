@@ -31,10 +31,10 @@ export class Dagger extends Projectile {
     speed: number,
     range: number,
   ): void {
-    // В прошлый раз кинжал могли отбить: он крутился и падал за спинами. Угол вернуть
-    // до включения тела — по нему считается место хитбокса
+    // В прошлый раз кинжал могли отбить, и он крутился. Угол вернуть до включения тела:
+    // по нему считается место хитбокса
     this.deflected = false
-    this.setAngle(0).setToTop()
+    this.setAngle(0)
     super.fire(x, y, direction, speed, range)
     this.body.setSize(BODY.width, BODY.height)
   }

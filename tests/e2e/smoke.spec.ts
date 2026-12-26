@@ -74,8 +74,45 @@ test("герой рубит разбойника мечом", async ({ page }) =
   expect(errors).toEqual([])
 })
 
-/** Ряд сюрикенов в HUD, под сердцами. Игра 640×360 растянута на страницу вдвое */
+/** Ряды HUD: сердца и под ними сюрикены. Игра 640×360 растянута на страницу вдвое */
+const HEARTS = { x: 0, y: 8, width: 160, height: 32 }
 const SHURIKENS = { x: 0, y: 40, width: 160, height: 28 }
+
+/** Снимок куска экрана, когда герой приземлился и картинка замерла */
+async function settled(shoot: () => Promise<Buffer>): Promise<Buffer> {
+  let last = await shoot()
+  await expect(async () => {
+    const previous = last
+    last = await shoot()
+    expect(last.equals(previous)).toBe(true)
+  }).toPass()
+  return last
+}
+
+test("присевшего героя кинжалы не задевают, а вставшего ранят", async ({
+  page,
+}) => {
+  const errors = collectErrors(page)
+  const hearts = () => page.screenshot({ clip: HEARTS })
+
+  await startLevel(page)
+  const full = await settled(hearts)
+
+  // Вприсядку до первого разбойника и ещё пару бросков в упор: кинжалы летят над головой
+  await page.keyboard.down("ArrowDown")
+  await page.keyboard.down("ArrowRight")
+  await page.waitForTimeout(8000)
+  expect((await hearts()).equals(full)).toBe(true)
+
+  await page.keyboard.up("ArrowRight")
+  await page.keyboard.up("ArrowDown")
+  await expect
+    .poll(async () => (await hearts()).equals(full), { timeout: 10_000 })
+    .toBe(false)
+
+  await pauseWithEsc(page)
+  expect(errors).toEqual([])
+})
 
 test("герой бросает сюрикены, в HUD их становится меньше", async ({ page }) => {
   const errors = collectErrors(page)
@@ -83,13 +120,8 @@ test("герой бросает сюрикены, в HUD их становитс
 
   await startLevel(page)
 
-  // Герой приземлился, картинка замерла: дальше она меняется только от броска
-  let full = await shurikens()
-  await expect(async () => {
-    const previous = full
-    full = await shurikens()
-    expect(full.equals(previous)).toBe(true)
-  }).toPass()
+  // Дальше картинка меняется только от броска
+  const full = await settled(shurikens)
 
   await page.keyboard.press("KeyC", { delay: 50 })
   await expect.poll(async () => (await shurikens()).equals(full)).toBe(false)

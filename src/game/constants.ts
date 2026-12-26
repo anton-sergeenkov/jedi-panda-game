@@ -20,6 +20,7 @@ export const SCENES = {
 export const ASSETS = {
   hero: "hero",
   bandit: "bandit",
+  skeleton: "skeleton",
   dagger: "dagger",
   hit: "hit",
   shuriken: "shuriken",

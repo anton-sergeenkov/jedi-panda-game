@@ -51,6 +51,12 @@ export function MainMenu({ ready }: { ready: boolean }) {
         </dt>
         <dd>прыжок</dd>
         <dt>
+          <kbd>↓</kbd>
+          <span>/</span>
+          <kbd>S</kbd>
+        </dt>
+        <dd>присесть</dd>
+        <dt>
           <kbd>X</kbd>
           <span>/</span>
           <kbd>J</kbd>

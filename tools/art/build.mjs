@@ -1,5 +1,5 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, разбойник, искры удара, сюрикен, ящик и предметы
+//   npm run art                      — герой, противники, искры удара, сюрикен, ящик и предметы
 //                                      из него, фонарь, тайлсет, фоны, HUD, шрифт, окна меню,
 //                                      логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
@@ -21,6 +21,7 @@ import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
 import { buildMenuCursor, buildMenuFrame } from "./menu.mjs"
 import { buildShuriken } from "./shuriken.mjs"
+import { buildSkeleton } from "./skeleton.mjs"
 import { buildTileset } from "./tileset.mjs"
 
 const args = process.argv.slice(2)
@@ -49,6 +50,7 @@ function savePng(path, img, previewScale = 0) {
 for (const [name, { img, json }] of Object.entries({
   hero: buildHero(),
   bandit: buildBandit(),
+  skeleton: buildSkeleton(),
   hit: buildHitSparks(),
   shuriken: buildShuriken(),
   crate: buildCrate(),

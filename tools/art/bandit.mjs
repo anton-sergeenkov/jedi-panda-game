@@ -7,6 +7,7 @@
 import {
   add,
   bone,
+  drape as hang,
   drawRows,
   joint,
   limb,
@@ -136,8 +137,7 @@ const scarfTailPart = (chest, tail) =>
 
 // ---------- плащ ----------
 
-// Рваный край: [доля ширины, на сколько px свисает ткань]. Лохмотья крупные: мелкие зубцы
-// вместе с контуром рябят
+// Рваный край плаща, см. drape в figure.mjs. Лохмотья крупные: мелкие зубцы вместе с контуром рябят
 const RAGS = {
   none: [
     [0, 0],
@@ -165,43 +165,8 @@ const RAGS = {
     [1, 1.6],
   ],
 }
-const RAG_MAX = 4
-function ragAt(rags, u) {
-  const i = Math.max(
-    1,
-    rags.findIndex(([at]) => at >= u),
-  )
-  const [[u0, v0], [u1, v1]] = [rags[i - 1], rags[i]]
-  return v0 + ((v1 - v0) * (u - u0)) / (u1 - u0)
-}
-
-/**
- * Свисающая ткань от строки top до bottom и ниже — рваный край rags. edges(t) — левый и правый
- * край на доле высоты t. folds — сколько складок, phase — их сдвиг, depth — глубина (книзу
- * растёт); up — насколько верх ткани повёрнут к небу: на плечах он светлее
- */
-function drape(
-  { top, bottom, edges, folds, phase = 0, depth, up = 0, rags },
-  tones,
-) {
-  const layer = new Layer({ edge: EDGE.cloak })
-  for (let y = top; y <= bottom + RAG_MAX; y++) {
-    const t = Math.min(1, (y - top) / (bottom - top))
-    const [from, to] = edges(t).map(Math.round)
-    for (let x = from; x <= to; x++) {
-      const u = (x - from) / (to - from)
-      if (y > bottom + ragAt(rags, u)) continue
-      const fold = Math.sin((u * folds + phase) * Math.PI * 2) * depth * t
-      const nx = Math.max(-0.97, Math.min(0.97, (u * 2 - 1) * 0.86 + fold))
-      const ny = -up * (1 - t) * Math.sqrt(1 - nx * nx)
-      const level = toneLevel(nx, ny)
-      // луна справа за спиной: правая кромка ткани светится
-      const rim = u > 0.93 ? 4 : u > 0.85 ? 3 : 0
-      layer.set(x, y, tones[Math.max(rim, level)])
-    }
-  }
-  return layer
-}
+const drape = (shape, tones) =>
+  hang(new Layer({ edge: EDGE.cloak }), shape, tones)
 
 /** Плащ от плеч до пояса. Он в тени накидки, поэтому темнее: иначе её край читается как зигзаг на груди */
 const torsoPart = (chest, hips) =>

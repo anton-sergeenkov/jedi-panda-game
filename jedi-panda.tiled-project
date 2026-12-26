@@ -31,6 +31,15 @@
       "name": "crate",
       "type": "class",
       "useAs": ["object"]
+    },
+    {
+      "color": "#ffe0d5b8",
+      "drawFill": true,
+      "id": 4,
+      "members": [],
+      "name": "skeleton",
+      "type": "class",
+      "useAs": ["object"]
     }
   ]
 }

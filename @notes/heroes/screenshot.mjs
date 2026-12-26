@@ -1,8 +1,8 @@
 // Скрин версии персонажа: его кадры на фоне уровня 1 — те же картинки и тот же масштаб, что в игре.
 // Персонажа рисует скрипт из папки версии, фон и опоры — нынешние генераторы из tools/art/.
 //   node @notes/heroes/screenshot.mjs @notes/heroes/panda/v2/hero.mjs
-// Сохраняет рядом со скриптом версии screenshot.png, а если у персонажа есть удары мечом —
-// ещё и strikes.png: на нём удары и бросок сюрикена
+// Сохраняет рядом со скриптом версии screenshot.png, а у героя ещё и strikes.png — удары мечом
+// и бросок сюрикена, и crouch.png — всё, что он делает вприсядку
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { BG, buildBackgrounds } from "../../tools/art/backgrounds.mjs"
@@ -19,7 +19,8 @@ const SCALE = 3
 /** Земля — на той же высоте, что в начале уровня; ряды выше стоят на мостках */
 const GROUND_Y = 19 * TILE
 const ROW_STEP = 7 * TILE
-const MAX_ROWS = 3
+/** Если рядов четыре, они стоят теснее */
+const CLOSE_ROW_STEP = 5 * TILE
 /**
  * Место под кадр по ширине. Кадр шире — его пустые края заходят на соседние: рисунок
  * помещается и так. Клинку в ударе нужно больше места
@@ -64,11 +65,15 @@ function putFrame(scene, index, left, top) {
     }
 }
 
-/** Скрин: ряды кадров снизу вверх, первый — на земле, остальные — на мостках. cell — место под кадр */
-function shoot(file, rows, cell) {
-  if (rows.length > MAX_ROWS)
+/**
+ * Скрин: ряды кадров снизу вверх, первый — на земле, остальные — на мостках. maxCell — место
+ * под кадр, но если ряд длинный, кадры стоят теснее
+ */
+function shoot(file, rows, maxCell, step = ROW_STEP) {
+  const maxRows = Math.floor((GROUND_Y - h) / step) + 1
+  if (rows.length > maxRows)
     throw new Error(
-      `кадры не помещаются на экран: рядов ${rows.length}, а влезает ${MAX_ROWS}`,
+      `кадры не помещаются на экран: рядов ${rows.length}, а влезает ${maxRows}`,
     )
   const scene = new Img(BG.width, BG.height)
   scene.blit(background, 0, 0)
@@ -96,7 +101,8 @@ function shoot(file, rows, cell) {
   }
 
   rows.forEach((row, i) => {
-    const y = GROUND_Y - i * ROW_STEP
+    const y = GROUND_Y - i * step
+    const cell = Math.min(maxCell, Math.floor(BG.width / row.length))
     const width = row.length * cell
     if (i > 0) putPlanks(width, y)
     const left = Math.floor((BG.width - width) / 2) - (w - cell) / 2
@@ -110,9 +116,10 @@ function shoot(file, rows, cell) {
   console.log(out)
 }
 
+const isStill = (name) => name === "idle" || name === "crouch"
 const framesOf = ({ name, from, to }) =>
   // в стойке кадры почти одинаковые, хватит первого
-  Array.from({ length: name === "idle" ? 1 : to - from + 1 }, (_, i) => ({
+  Array.from({ length: isStill(name) ? 1 : to - from + 1 }, (_, i) => ({
     index: from + i,
     lift: LIFT[name] ?? 0,
   }))
@@ -120,25 +127,49 @@ const { frameTags } = json.meta
 // Бросок есть и у разбойника, но у него он один и стоит среди остальных движений
 const hasStrikes = frameTags.some(({ name }) => name === "strikeDown")
 const isAttack = (name) => hasStrikes && /strike|throw/i.test(name)
-const moves = frameTags.filter(({ name }) => !isAttack(name))
-const run = moves.filter(({ name }) => name === "run").flatMap(framesOf)
-const others = moves.filter(({ name }) => name !== "run").flatMap(framesOf)
+const isCrouched = (name) => /^crouch|^sneak/.test(name)
+const isStep = (name) => name === "run" || name === "walk"
+const moves = frameTags.filter(
+  ({ name }) => !isAttack(name) && !isCrouched(name),
+)
+const steps = moves.filter(({ name }) => isStep(name)).map(framesOf)
+const others = moves.filter(({ name }) => !isStep(name)).map(framesOf)
 
-// Ряды снизу вверх: бег по земле, остальные анимации — на мостках. Если в один ряд они
+// Ряды снизу вверх: бег или шаг по земле, остальные анимации — на мостках. Если в один ряд они
 // не помещаются, прыжки и падения стоят отдельно
 const cell = Math.min(w, CELL)
 const perRow = Math.floor(BG.width / cell)
-const airborne = others.filter(({ lift }) => lift > 0)
-const standing = others.filter(({ lift }) => lift === 0)
+const isAirborne = ([{ lift }]) => lift > 0
+const airborne = others.filter(isAirborne)
+const standing = others.filter((frames) => !isAirborne(frames))
 const groups =
-  others.length > perRow ? [run, airborne, standing] : [run, others]
+  others.flat().length > perRow ? [steps, airborne, standing] : [steps, others]
 const rows = []
-for (const frames of groups)
-  for (let i = 0; i < frames.length; i += perRow)
-    rows.push(frames.slice(i, i + perRow))
-shoot("screenshot.png", rows, cell)
+for (const group of groups) {
+  let row = null
+  // анимацию не разрывать: не поместилась целиком — начинает новый ряд
+  for (const frames of group) {
+    if (!row || row.length + frames.length > perRow) rows.push((row = []))
+    row.push(...frames)
+  }
+}
+shoot("screenshot.png", rows, cell, rows.length > 3 ? CLOSE_ROW_STEP : ROW_STEP)
 
 if (hasStrikes) {
   const attacks = frameTags.filter(({ name }) => ATTACKS.includes(name))
   shoot("strikes.png", attacks.map(framesOf), STRIKE_CELL)
+}
+
+// Вприсядку снизу вверх: шаг, удары, стойка с броском и попаданием
+const crouched = frameTags.filter(({ name }) => isCrouched(name))
+if (crouched.length > 0) {
+  const rowOf = (...names) =>
+    crouched.filter(({ name }) => names.includes(name)).flatMap(framesOf)
+  const rows = [
+    rowOf("sneak"),
+    rowOf("crouchStrikeDown"),
+    rowOf("crouchStrikeUp"),
+    rowOf("crouch", "crouchThrow", "crouchHurt"),
+  ]
+  shoot("crouch.png", rows, STRIKE_CELL, CLOSE_ROW_STEP)
 }

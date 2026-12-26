@@ -5,6 +5,7 @@ import {
   BONE,
   CANE,
   EARTH,
+  GHOST,
   GOLD,
   INK,
   LACQUER,
@@ -19,12 +20,14 @@ import {
 
 export const TILE = 16
 export const COLUMNS = 8
-export const ROWS = 15
+export const ROWS = 18
 
 const at = (col, row) => row * COLUMNS + col
 
 /** Знамя колышется на ветру: кадры одного цикла и длительность каждого, мс */
 const BANNER_WAVE = { frames: 8, ms: 110 }
+/** Призрачный огонь в жаровне */
+const BRAZIER_FIRE = { frames: 4, ms: 130 }
 
 /**
  * Номера тайлов (с нуля; в карте Tiled к ним прибавляется firstgid = 1).
@@ -57,6 +60,18 @@ export const TILES = {
   grave: [at(1, 10), at(1, 11)],
   torii: { col: 2, row: 7, width: 6, height: 5 },
   fence: { left: at(1, 12), middle: at(2, 12), right: at(3, 12) },
+  /** Застрявшая решётка ворот: твёрдая, под ней можно только пролезть */
+  gate: { middle: at(0, 15), bottom: at(1, 15) },
+  /** Тёмная кладка в глубине проходов */
+  backWall: [at(2, 15), at(3, 15)],
+  /** Указатель «присядь» перед низким проходом */
+  sign: at(4, 15),
+  bones: [at(5, 15), at(6, 15)],
+  /** Жаровня: колонка — кадр огня */
+  brazier: [at(0, 16), at(0, 17)],
+  brazierFire: (frame) => at(frame, 16),
+  pillar: { top: at(4, 16), base: at(4, 17), middle: at(6, 16) },
+  jizo: [at(5, 16), at(5, 17)],
 }
 
 export const N = 1
@@ -64,7 +79,7 @@ export const E = 2
 export const S = 4
 export const W = 8
 
-/** Данные тайлов для Tiled: сквозь мостки можно запрыгнуть снизу, знамя анимировано */
+/** Данные тайлов для Tiled: сквозь мостки можно запрыгнуть снизу, знамя и огонь анимированы */
 export const TILE_DATA = [
   ...Object.values(TILES.plank).map((id) => ({
     id,
@@ -77,6 +92,13 @@ export const TILE_DATA = [
       tileid: TILES.bannerWave(frame)[part],
     })),
   })),
+  {
+    id: TILES.brazier[0],
+    animation: Array.from({ length: BRAZIER_FIRE.frames }, (_, frame) => ({
+      duration: BRAZIER_FIRE.ms,
+      tileid: TILES.brazierFire(frame),
+    })),
+  },
 ]
 
 /** Рисует ASCII-штамп; wrap — с переносом через край тайла (для бесшовной текстуры) */
@@ -790,6 +812,296 @@ function fenceTile(left, right) {
   return t.outline(INK)
 }
 
+// ---------- двор храма ----------
+
+/** Решётка ворот: брусья, окованные железом. Внизу — острые концы */
+function gateTile(bottom) {
+  const t = new Img(TILE, TILE)
+  const bar = (y) => {
+    for (let x = 0; x < TILE; x++)
+      t.set(x, y, WOOD.light)
+        .set(x, y + 1, WOOD.base)
+        .set(x, y + 2, WOOD.dark)
+  }
+  for (const x of [1, 6, 11])
+    for (let y = 0; y < (bottom ? 11 : TILE); y++)
+      t.set(x, y, WOOD.dark)
+        .set(x + 1, y, WOOD.base)
+        .set(x + 2, y, WOOD.light)
+  bar(3)
+  if (!bottom) bar(11)
+  for (const x of [1, 6, 11]) {
+    t.set(x + 1, 4, STEEL.light)
+    if (!bottom) t.set(x + 1, 12, STEEL.light)
+    else
+      stamp(t, ["dbl", "dbl", "dbl", ".b."], x, 11, {
+        d: STEEL.dark,
+        b: STEEL.base,
+        l: STEEL.light,
+      })
+  }
+  return t.outline(INK)
+}
+
+/** Кладка в глубине прохода: та же, что снаружи, но в тени */
+function backWallTile(seed) {
+  const t = new Img(TILE, TILE)
+  stoneTexture(t, seed)
+  const shade = {
+    [STONE.mortar]: "#14131c",
+    [STONE.dark]: "#1d1c28",
+    [STONE.base]: "#252433",
+    [STONE.light]: "#2e2d3f",
+  }
+  for (let y = 0; y < TILE; y++)
+    for (let x = 0; x < TILE; x++) {
+      const i = (y * TILE + x) * 4
+      const hex = `#${t.px.toString("hex", i, i + 3)}`
+      t.set(x, y, shade[hex] ?? "#1d1c28")
+    }
+  return t
+}
+
+/** Дощечка на колу со стрелкой вниз */
+function signTile() {
+  const t = new Img(TILE, TILE)
+  for (let y = 11; y < TILE; y++)
+    t.set(7, y, WOOD.dark).set(8, y, WOOD.base).set(9, y, WOOD.light)
+  t.rect(2, 1, 13, 10, WOOD.base)
+  for (let x = 2; x <= 14; x++) t.set(x, 1, WOOD.high).set(x, 10, WOOD.dark)
+  t.line(3, 4, 6, 4, WOOD.light).line(10, 8, 13, 8, WOOD.light)
+  stamp(t, ["..WW..", "..WW..", "..WW..", "WWWWWW", ".WWWW.", "..WW.."], 5, 3, {
+    W: PAPER.base,
+  })
+  return t.outline(INK)
+}
+
+function bonesTile(variant) {
+  const t = new Img(TILE, TILE)
+  const legend = { b: BONE.shade, B: BONE.base, o: INK }
+  if (variant === 0) {
+    stamp(
+      t,
+      ["...B..B.B..", "..Bb.Bb.Bb.", ".Bb.Bb.Bb..", ".b..b..b..."],
+      3,
+      10,
+      legend,
+    )
+    stamp(t, ["BB......BB", "bBBBBBBBBb", "bb......bb"], 2, 13, legend)
+  } else {
+    stamp(
+      t,
+      [".bBBb.", "bBBBBb", "BooBoB", "BooBoB", ".BBoB.", ".b.b.."],
+      2,
+      9,
+      legend,
+    )
+    stamp(t, ["B....BB", "BBBBBBb", "b....b."], 8, 13, legend)
+  }
+  return t.outline(INK)
+}
+
+// Языки призрачного огня над чашей: кадр — строки 16×13
+const BRAZIER_FLAMES = [
+  [
+    "................",
+    ".......d........",
+    "......bd........",
+    "......bb...d....",
+    ".....bhb..d.....",
+    "....dbhhb.b.....",
+    "....bhhhbbd.....",
+    "...dbhcchbb.....",
+    "...bhhcchhbd....",
+    "...bhccccHbb....",
+    "...dbhccchbd....",
+    "....dbbbbbd.....",
+  ],
+  [
+    "................",
+    "........d.......",
+    ".......bd.......",
+    "....d..bb.......",
+    ".....d.bhb......",
+    ".....bbhhb......",
+    "....dbhhhbd.....",
+    "....bhhcchb.....",
+    "...dbhhcchbb....",
+    "...bbhccccbb....",
+    "...dbhccchbd....",
+    "....dbbbbbd.....",
+  ],
+  [
+    "......d.........",
+    ".........d......",
+    "......d..b......",
+    ".......b.bb.....",
+    "......bb.hb.....",
+    ".....dbhhhb.....",
+    ".....bhhhhbd....",
+    "....dbhcchbb....",
+    "....bhhcchhb....",
+    "...bbhccccbb....",
+    "...dbhccchbd....",
+    "....dbbbbbd.....",
+  ],
+  [
+    "................",
+    ".....d..........",
+    ".....bd.........",
+    ".....bb..d......",
+    ".....bhb.b......",
+    "....dbhhbbd.....",
+    "....bhhhhb......",
+    "...dbhcchhb.....",
+    "...bhhcchhbd....",
+    "...bbccccbbb....",
+    "...dbhccchbd....",
+    "....dbbbbbd.....",
+  ],
+]
+/** Железная чаша на треноге */
+function brazierSprite(frame) {
+  const t = new Img(TILE, TILE * 2)
+  const iron = { d: "#1c1b26", b: STONE.dark, l: STONE.base, h: STONE.high }
+  stamp(
+    t,
+    [
+      "hllllllllllh",
+      ".dbbbbbblll.",
+      ".ddbbbbbbl..",
+      "...dbbbl....",
+      "....dbl.....",
+      "...ddbbl....",
+      "...d.bb.l...",
+      "..dd.bb.ll..",
+      "..d..bb..l..",
+      "..d..bb..l..",
+      ".dd..bb..ll.",
+      ".d...bb...l.",
+      ".d...bb...l.",
+      "dd...bb...ll",
+      "d....bb....l",
+    ],
+    2,
+    16,
+    iron,
+  )
+  t.outline(INK)
+  // огонь без контура: светится
+  stamp(t, BRAZIER_FLAMES[frame], 0, 4, {
+    c: GHOST.core,
+    h: GHOST.light,
+    H: GHOST.light,
+    b: GHOST.base,
+    d: GHOST.dark,
+  })
+  return t
+}
+
+/** Каменный столб двора: top — обломан сверху, base — с подножием */
+function pillarTile(part) {
+  const t = new Img(TILE, TILE)
+  const from = part === "top" ? 5 : 0
+  for (let y = from; y < TILE; y++) {
+    t.set(3, y, STONE.mortar)
+    for (let x = 4; x <= 12; x++)
+      t.set(
+        x,
+        y,
+        x < 6
+          ? STONE.dark
+          : x < 10
+            ? STONE.base
+            : x < 12
+              ? STONE.light
+              : STONE.high,
+      )
+    if (y % 8 === 7) for (let x = 3; x <= 12; x++) t.set(x, y, STONE.mortar)
+  }
+  if (part === "top") {
+    for (const [x, y] of [
+      [4, 5],
+      [5, 5],
+      [4, 6],
+      [9, 5],
+      [10, 5],
+      [11, 5],
+      [12, 5],
+      [11, 6],
+      [12, 6],
+      [12, 7],
+    ])
+      t.clear(x, y)
+    t.clear(3, 5).clear(3, 6).clear(3, 7)
+    t.set(7, 5, MOSS.light).set(8, 5, MOSS.light).set(6, 6, MOSS.base)
+  }
+  if (part === "base") {
+    t.rect(1, 11, 14, 5, STONE.base)
+    for (let x = 1; x <= 14; x++)
+      t.set(x, 11, STONE.light).set(x, 15, STONE.dark)
+    t.set(14, 12, STONE.high)
+      .set(14, 13, STONE.light)
+      .set(3, 11, MOSS.light)
+      .set(4, 11, MOSS.base)
+  }
+  if (part === "middle")
+    t.line(10, 2, 7, 6, STONE.mortar).line(7, 6, 8, 11, STONE.mortar)
+  return t.outline(INK)
+}
+
+/** Каменный хранитель дзидзо в красном переднике, 16×32 */
+function jizoSprite() {
+  const t = new Img(TILE, TILE * 2)
+  stamp(
+    t,
+    [
+      "...llhh...",
+      "..blllhh..",
+      ".bblllllh.",
+      ".bblllllh.",
+      ".boolool..",
+      ".bblllll..",
+      ".bblool...",
+      "..rRRRL...",
+      ".rRRRRRL..",
+      "brRRRRRLl.",
+      "bbrRRRLll.",
+      "bbbrRLlll.",
+      "dbbbbllll.",
+      "dbbbbbllh.",
+      "dbbmbbllh.",
+      "dbbbbbllh.",
+      "ddbbbblll.",
+      ".ddbbbll..",
+    ],
+    3,
+    9,
+    {
+      d: STONE.dark,
+      b: STONE.base,
+      l: STONE.light,
+      h: STONE.high,
+      o: STONE.mortar,
+      m: MOSS.base,
+      r: RED.dark,
+      R: RED.base,
+      L: RED.light,
+    },
+  )
+  stamp(t, ["dbbbbbbbbbbl", "dddddddddddd"], 2, 27, {
+    d: STONE.dark,
+    b: STONE.base,
+    l: STONE.light,
+  })
+  stamp(t, ["ddbbbbbbbbbbll", "dddddddddddddd"], 1, 29, {
+    d: STONE.dark,
+    b: STONE.base,
+    l: STONE.light,
+  })
+  return t.outline(INK)
+}
+
 // ---------- сборка ----------
 
 export function buildTileset() {
@@ -877,5 +1189,16 @@ export function buildTileset() {
   put(TILES.fence.left, fenceTile(true, false))
   put(TILES.fence.middle, fenceTile(false, false))
   put(TILES.fence.right, fenceTile(false, true))
+
+  put(TILES.gate.middle, gateTile(false))
+  put(TILES.gate.bottom, gateTile(true))
+  TILES.backWall.forEach((id, i) => put(id, backWallTile(7 + i * 4)))
+  put(TILES.sign, signTile())
+  TILES.bones.forEach((id, i) => put(id, bonesTile(i)))
+  for (let frame = 0; frame < BRAZIER_FIRE.frames; frame++)
+    putSprite(frame, 16, brazierSprite(frame))
+  for (const [part, id] of Object.entries(TILES.pillar))
+    put(id, pillarTile(part))
+  putSprite(5, 16, jizoSprite())
   return sheet
 }

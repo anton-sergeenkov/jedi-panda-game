@@ -14,9 +14,10 @@ import {
   W,
 } from "./tileset.mjs"
 
-/** Уровень из двух половин: дорога до ворот и дорога к храму */
-const HALF = 150
-const WIDTH = HALF * 2
+/** Уровень из трёх частей: дорога до ворот, дорога к храму и двор храма. С какой колонки каждая */
+const TEMPLE = 150
+const YARD = 300
+const WIDTH = 440
 const HEIGHT = 23
 const TILESET = { name: "temple", image: "../tilesets/temple.png" }
 
@@ -44,6 +45,14 @@ const GROUND = [
   [257, 262, 16],
   [263, 272, 19],
   [277, 299, 19],
+  // третья часть: терраса за воротами, стена, кладбище, решётка, холм со стеной, двор
+  [300, 316, 17],
+  [317, 340, 19],
+  [347, 362, 18],
+  [367, 385, 19],
+  [386, 391, 17],
+  [392, 404, 15],
+  [410, 439, 19],
 ]
 
 /** Каменная кладка: [первая колонка, последняя колонка, верхняя строка, нижняя строка] */
@@ -74,8 +83,10 @@ const PLANKS = [
   [209, 213, 15],
   [228, 231, 13],
   [242, 243, 17],
-  [264, 266, 15],
+  [253, 255, 13],
   [278, 280, 15],
+  [343, 344, 17],
+  [387, 389, 13],
 ]
 
 /** Опоры под мостками: [колонка, верхняя строка] — до низа карты */
@@ -88,15 +99,44 @@ const POSTS = [
   [212, 16],
   [242, 18],
   [243, 18],
+  [343, 18],
+  [344, 18],
 ]
+
+/**
+ * Стены с низким проходом, в который нужно пролезать вприсядку: [первая колонка, последняя
+ * колонка, верхняя строка, строка земли]. Проход — два тайла: стоя герой в него не помещается.
+ * Верх — не меньше 9 тайлов над любой опорой рядом: полный прыжок — 5,5, ещё 3,5 — стопка ящиков.
+ * Мостки вплотную к стене не ставить: на них герой упирается в неё и вынужден идти назад.
+ * От выхода до ямы — хотя бы 3 тайла
+ */
+const PASSAGE = 2
+const WALLS = [
+  [128, 131, 8, 19],
+  [267, 269, 7, 19],
+  [322, 326, 7, 19],
+  [396, 399, 3, 15],
+]
+/**
+ * Ворота с застрявшей решёткой: [первая колонка, последняя колонка, верхняя строка, строка земли,
+ * первая и последняя колонка решётки]. Над проёмом — каменная балка, под решёткой — тот же проход
+ */
+const GATES = [[372, 377, 6, 19, 374, 375]]
+/** Высота балки над проёмом ворот, тайлы */
+const LINTEL = 4
+/** Указатели «присядь»: колонка. Стоят перед первыми низкими проходами */
+const SIGNS = [126, 320]
 
 const SPAWN_COLUMN = 3
 
 /** Разбойники: колонка. Стоят на земле, рядом нужно место, чтобы его перепрыгнуть */
-const BANDITS = [18, 73, 158, 232, 286]
+const BANDITS = [18, 73, 158, 232, 286, 382, 426]
 
-/** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая половина */
-const CHECKPOINTS = [137]
+/** Скелеты: колонка. Ходят по своему участку земли, в ящики и стены упираются */
+const SKELETONS = [149, 311, 334, 352, 359, 403, 418]
+
+/** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая часть */
+const CHECKPOINTS = [137, 302, 369]
 
 /** Сторона ящика, px */
 const CRATE = 28
@@ -121,8 +161,16 @@ const CRATES = [
   [228, 19, 1],
   [230, 13, 1],
   [251, 17, 1],
-  [264.5, 15, 1],
+  [255, 13, 1],
   [282, 19, 1],
+  [305, 17, 1],
+  [329, 19, 1],
+  [349, 18, 1],
+  [380, 19, 1],
+  [388, 13, 1],
+  [393, 15, 1],
+  [414, 19, 2],
+  [430, 19, 1],
 ]
 
 export function buildLevel01() {
@@ -154,8 +202,8 @@ export function buildLevel01() {
   }
   const pick = (list) => list[Math.floor(random() * list.length)]
 
-  const tileGround = (from, to) => {
-    for (let r = 0; r < HEIGHT; r++) {
+  const tileGround = (from, to, top = 0, bottom = HEIGHT - 1) => {
+    for (let r = top; r <= bottom; r++) {
       for (let c = from; c <= to; c++) {
         const kind = terrain[r][c]
         if (!kind) continue
@@ -329,6 +377,58 @@ export function buildLevel01() {
     bamboo(299, 8)
   }
 
+  const pillar = (col, height) => {
+    const { top, middle, base } = TILES.pillar
+    stack(col, [top, ...new Array(height - 2).fill(middle), base])
+  }
+
+  const decorateYard = () => {
+    stack(300, TILES.lantern)
+    stack(304, TILES.jizo)
+    stack(307, TILES.jizo)
+    single(309, TILES.bones[1])
+    stack(313, TILES.brazier)
+    pillar(315, 4)
+    bamboo(318, 7)
+    single(328, TILES.skull)
+    stack(331, TILES.grave)
+    single(332, TILES.bones[0])
+    stack(336, TILES.brazier)
+    fence(337, 340)
+    bamboo(347, 8)
+    stack(350, TILES.grave)
+    single(351, TILES.bones[0])
+    stack(353, TILES.grave)
+    single(354, TILES.sword)
+    stack(356, TILES.grave)
+    stack(357, TILES.jizo)
+    single(358, TILES.bones[1])
+    stack(360, TILES.grave)
+    stack(361, TILES.brazier)
+    bamboo(367, 6)
+    stack(371, TILES.banner)
+    stack(378, TILES.banner)
+    single(379, TILES.skull)
+    pillar(384, 5)
+    stack(391, TILES.lantern)
+    stack(394, TILES.brazier)
+    stack(401, TILES.brazier)
+    single(402, TILES.bones[1])
+    bamboo(404, 5)
+    pillar(410, 4)
+    stack(412, TILES.brazier)
+    single(416, TILES.bones[0])
+    pillar(419, 6)
+    single(420, TILES.sword)
+    stack(423, TILES.brazier)
+    pillar(425, 3)
+    single(427, TILES.bones[1])
+    stack(431, TILES.jizo)
+    torii(432)
+    stack(438, TILES.jizo)
+    bamboo(439, 8)
+  }
+
   // ---------- мелкий декор на поверхности ----------
   const scatter = (from, to) => {
     for (let c = from; c <= to; c++) {
@@ -346,10 +446,11 @@ export function buildLevel01() {
     }
   }
 
-  // У половин свои зёрна: правка одной не меняет случайный декор другой
+  // У частей свои зёрна: правка одной не меняет случайный декор другой
   for (const [from, to, seed, decorate] of [
-    [0, HALF - 1, 2026, decorateRoad],
-    [HALF, WIDTH - 1, 2027, decorateTemple],
+    [0, TEMPLE - 1, 2026, decorateRoad],
+    [TEMPLE, YARD - 1, 2027, decorateTemple],
+    [YARD, WIDTH - 1, 2028, decorateYard],
   ]) {
     random = rng(seed)
     tileGround(from, to)
@@ -358,6 +459,38 @@ export function buildLevel01() {
   }
   for (const [col, top] of POSTS) {
     for (let r = top; r < HEIGHT; r++) put(back, col, r, TILES.post)
+  }
+
+  // Стены и ворота — после всего: они занимают место декора, а рельеф вокруг не меняют
+  random = rng(2029)
+  const clear = (c, r) => {
+    put(front, c, r, -1)
+    put(back, c, r, pick(TILES.backWall))
+  }
+  for (const [c0, c1, top, floor] of WALLS) {
+    fill(c0, c1, top, floor - PASSAGE - 1, "stone")
+    for (let r = floor - PASSAGE; r < floor; r++)
+      for (let c = c0; c <= c1; c++) clear(c, r)
+    // справа верх обвалился ступенькой
+    fill(c1 - 1, c1, top, top, null)
+    fill(c1, c1, top, top + 1, null)
+  }
+  for (const [c0, c1, top, floor, g0, g1] of GATES) {
+    fill(c0, c1, top, top + LINTEL - 1, "stone")
+    for (let r = top + LINTEL; r < floor; r++)
+      for (let c = c0; c <= c1; c++) {
+        clear(c, r)
+        if (c < g0 || c > g1 || r >= floor - PASSAGE) continue
+        const lowest = r === floor - PASSAGE - 1
+        put(ground, c, r, lowest ? TILES.gate.bottom : TILES.gate.middle)
+      }
+  }
+  for (const [c0, c1, top, floor] of [...WALLS, ...GATES])
+    tileGround(c0, c1, top, floor - 1)
+  for (const c of SIGNS) {
+    const r = surface(c) - 1
+    put(back, c, r, TILES.sign)
+    put(front, c, r, -1)
   }
 
   const point = (id, name, type, x, y) => ({
@@ -381,6 +514,7 @@ export function buildLevel01() {
     ...BANDITS.map((c) => ["", "bandit", middle(c), surface(c) * TILE]),
     ...CHECKPOINTS.map((c) => ["", "checkpoint", c * TILE, surface(c) * TILE]),
     ...crates.map(([x, y]) => ["", "crate", x, y]),
+    ...SKELETONS.map((c) => ["", "skeleton", middle(c), surface(c) * TILE]),
   ].map(([name, type, x, y], i) => point(i + 1, name, type, x, y))
   const tileLayer = (id, name, data) => ({
     id,
