@@ -30,10 +30,10 @@
 
 ```
 jedi-panda-game/
-├── @notes/                # документация проекта
+├── @misc/                 # документация проекта
 │   ├── heroes/            # история персонажей: скрипты и скрины версий
 │   └── references/        # референсы: чужие картинки, только для вдохновения
-├── public/                # иконки сайта: favicon.png, apple-touch-icon.png
+├── public/                # иконки сайта: favicon.png, apple-touch-icon.png, логотип jedipanda.svg
 │   └── assets/            # ассеты игры: собирает npm run art, карту правят в Tiled
 │       ├── backgrounds/   # слои параллакса
 │       ├── maps/          # уровни (.tmj)

@@ -22,6 +22,7 @@ import { enlarge } from "./lib.mjs"
 import { buildMenuCursor, buildMenuFrame } from "./menu.mjs"
 import { buildShuriken } from "./shuriken.mjs"
 import { buildSkeleton } from "./skeleton.mjs"
+import { buildSvgLogo } from "./svg-logo.mjs"
 import { buildTileset } from "./tileset.mjs"
 
 const args = process.argv.slice(2)
@@ -103,6 +104,8 @@ savePng("assets/ui/logo.png", buildLogo(), 6)
 // 1:1, а без Retina браузер ужмёт 32 → 16 без потерь
 savePng("favicon.png", enlarge(buildIcon(), 2), 10)
 savePng("apple-touch-icon.png", buildTouchIcon())
+// Сама игра этот файл не использует: он для страницы с проектами
+writeFile("jedipanda.svg", buildSvgLogo())
 
 if (args.includes("level"))
   writeFile("assets/maps/level-01.tmj", stringifyMap(buildLevel01()))

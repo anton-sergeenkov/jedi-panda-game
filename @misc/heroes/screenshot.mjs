@@ -1,6 +1,6 @@
 // Скрин версии персонажа: его кадры на фоне уровня 1 — те же картинки и тот же масштаб, что в игре.
 // Персонажа рисует скрипт из папки версии, фон и опоры — нынешние генераторы из tools/art/.
-//   node @notes/heroes/screenshot.mjs @notes/heroes/panda/v2/hero.mjs
+//   node @misc/heroes/screenshot.mjs @misc/heroes/panda/v2/hero.mjs
 // Сохраняет рядом со скриптом версии screenshot.png, а у героя ещё и strikes.png — удары мечом
 // и бросок сюрикена, и crouch.png — всё, что он делает вприсядку
 import { dirname, join, resolve } from "node:path"

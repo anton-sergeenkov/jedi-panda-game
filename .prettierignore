@@ -1,7 +1,7 @@
-@notes/*
+@misc/*
 # Экспорт из Aseprite и Tiled: формат задают инструменты
 public/assets
 # История персонажей: скрипты версий хранятся как есть, остальное в папке проверяется
-!@notes/heroes/
-@notes/heroes/*/
+!@misc/heroes/
+@misc/heroes/*/
 package-lock.json

@@ -16,4 +16,4 @@ npm i
 npm run dev
 ```
 
-Документация — в [@notes](@notes/README.md).
+Документация — в [@misc](@misc/README.md).
