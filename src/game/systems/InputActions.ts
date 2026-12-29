@@ -19,8 +19,8 @@ const KEYBOARD: Record<Action, string[]> = {
   right: ["D"],
   down: ["S"],
   jump: ["W"],
-  attack: ["RIGHT"],
-  throw: ["LEFT"],
+  attack: ["CLOSED_BRACKET"],
+  throw: ["OPEN_BRACKET"],
   pause: ["ESC", "P"],
 }
 

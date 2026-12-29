@@ -148,7 +148,8 @@
 .controls {
   display: grid;
   grid-template-columns: auto auto;
-  gap: calc(4 * var(--px)) calc(10 * var(--px));
+  /* 11, а не 10: вся ширина — чётное число пикселей, и по центру блок не встаёт на полпикселя */
+  gap: calc(4 * var(--px)) calc(11 * var(--px));
   align-items: center;
   margin: calc(6 * var(--px)) 0 0;
   color: #a69a82;
@@ -165,7 +166,7 @@
 }
 
 .controls kbd {
-  min-width: calc(5 * var(--px));
+  min-width: calc(6 * var(--px));
   padding: var(--px) calc(4 * var(--px)) calc(2 * var(--px));
   background: #393849;
   box-shadow:

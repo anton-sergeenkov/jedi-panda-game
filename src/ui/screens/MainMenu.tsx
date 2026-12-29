@@ -40,27 +40,21 @@ export function MainMenu({ ready }: { ready: boolean }) {
           <kbd>A</kbd>
           <kbd>D</kbd>
         </dt>
-        <dd>бег</dd>
+        <dd>Бег Влево / Вправо</dd>
         <dt>
           <kbd>W</kbd>
-        </dt>
-        <dd>прыжок</dd>
-        <dt>
           <kbd>S</kbd>
         </dt>
-        <dd>присесть</dd>
+        <dd>Прыжок / Присесть</dd>
         <dt>
-          <kbd>→</kbd>
+          <kbd>[</kbd>
+          <kbd>]</kbd>
         </dt>
-        <dd>меч</dd>
-        <dt>
-          <kbd>←</kbd>
-        </dt>
-        <dd>сюрикен</dd>
+        <dd>Сюрикен / Меч</dd>
         <dt>
           <kbd>Esc</kbd>
         </dt>
-        <dd>пауза</dd>
+        <dd>Пауза</dd>
       </dl>
     </MenuWindow>
   )

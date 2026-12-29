@@ -84,7 +84,7 @@ test("герой рубит разбойника мечом", async ({ page }) =
   // на бегу, в упор и после победы
   await page.keyboard.down("KeyD")
   for (let i = 0; i < 20; i++) {
-    await page.keyboard.press("ArrowRight", { delay: 30 })
+    await page.keyboard.press("BracketRight", { delay: 30 })
     await page.waitForTimeout(120)
   }
   await page.keyboard.up("KeyD")
@@ -142,12 +142,12 @@ test("герой бросает сюрикены, в HUD их становитс
   // Дальше картинка меняется только от броска
   const full = await settled(shurikens)
 
-  await page.keyboard.press("ArrowLeft", { delay: 50 })
+  await page.keyboard.press("BracketLeft", { delay: 50 })
   await expect.poll(async () => (await shurikens()).equals(full)).toBe(false)
 
   // Остальные — в разбойника. Последние нажатия — уже без сюрикенов
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("ArrowLeft", { delay: 50 })
+    await page.keyboard.press("BracketLeft", { delay: 50 })
     await page.waitForTimeout(250)
   }
 
