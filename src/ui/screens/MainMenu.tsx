@@ -40,7 +40,7 @@ export function MainMenu({ ready }: { ready: boolean }) {
           <kbd>A</kbd>
           <kbd>D</kbd>
         </dt>
-        <dd>Бег Влево / Вправо</dd>
+        <dd>Влево / Вправо</dd>
         <dt>
           <kbd>W</kbd>
           <kbd>S</kbd>
