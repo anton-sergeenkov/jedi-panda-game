@@ -36,11 +36,19 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     this.disableBody(true, true)
   }
 
-  /** Вызывает группа (runChildUpdate). Улетевшее далеко или упавшее в пропасть — в пул */
+  /**
+   * Вызывает группа (runChildUpdate). Улетевшее далеко, упавшее в пропасть или вылетевшее за край
+   * мира — в пул. Во время боя с боссом мир — это арена: снаружи в неё ничего не залетит
+   */
   update(): void {
     if (!this.active) return
-    const { bottom } = this.scene.physics.world.bounds
-    if (Math.abs(this.x - this.startX) > this.range || this.y > bottom)
+    const { left, right, bottom } = this.scene.physics.world.bounds
+    if (
+      Math.abs(this.x - this.startX) > this.range ||
+      this.x < left ||
+      this.x > right ||
+      this.y > bottom
+    )
       this.recycle()
   }
 }

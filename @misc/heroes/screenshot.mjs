@@ -31,6 +31,28 @@ const STRIKE_CELL = 91
 const LIFT = { jump: 20, fall: 20, runJump: 20, runFall: 20 }
 /** Атаки героя с места. На бегу и в воздухе (runStrike…, airThrow…) другие только ноги */
 const ATTACKS = ["strikeDown", "strikeUp", "throw"]
+/**
+ * Все кадры босса не поместятся: по одному из главных движений, [анимация, номер кадра]. Ряды
+ * снизу вверх
+ */
+const BOSS_ROWS = [
+  [
+    ["walk", 2],
+    ["sweepCharge", 0],
+    ["sweep", 1],
+    ["slamCharge", 0],
+    ["impact", 0],
+  ],
+  [
+    ["sit", 0],
+    ["highWindup", 3],
+    ["lowWindup", 3],
+    ["plunge", 0],
+    ["guard", 0],
+    ["die", 10],
+  ],
+]
+const BOSS_ROW_STEP = 9 * TILE
 
 const script = resolve(process.argv[2])
 const generator = await import(pathToFileURL(script))
@@ -65,11 +87,37 @@ function putFrame(scene, index, left, top) {
     }
 }
 
-/**
- * Скрин: ряды кадров снизу вверх, первый — на земле, остальные — на мостках. maxCell — место
- * под кадр, но если ряд длинный, кадры стоят теснее
- */
-function shoot(file, rows, maxCell, step = ROW_STEP) {
+/** Кадры на равных расстояниях; если ряд длинный, стоят теснее, чем через maxCell */
+const evenly = (maxCell) => (row) => {
+  const cell = Math.min(maxCell, Math.floor(BG.width / row.length))
+  const width = row.length * cell
+  const left = Math.floor((BG.width - width) / 2) - (w - cell) / 2
+  return { width, lefts: row.map((_, k) => Math.round(left + k * cell)) }
+}
+
+/** Равные промежутки между самими рисунками: у босса они очень разной ширины */
+function byShape(row) {
+  const shapes = row.map(({ index }) => {
+    const { x: sx, y: sy } = json.frames[index].frame
+    const filled = Array.from({ length: w }, (_, x) => x).filter((x) =>
+      Array.from({ length: h }, (_, y) => y).some(
+        (y) => img.px[((sy + y) * img.w + sx + x) * 4 + 3] > 0,
+      ),
+    )
+    return { from: filled[0], width: filled.at(-1) - filled[0] + 1 }
+  })
+  const taken = shapes.reduce((sum, { width }) => sum + width, 0)
+  const gap = (BG.width - taken) / (row.length + 1)
+  let x = 0
+  const lefts = shapes.map(({ from, width }) => {
+    x += gap + width
+    return Math.round(x - width - from)
+  })
+  return { width: BG.width, lefts }
+}
+
+/** Скрин: ряды кадров снизу вверх, первый — на земле, остальные — на мостках */
+function shoot(file, rows, place, step = ROW_STEP) {
   const maxRows = Math.floor((GROUND_Y - h) / step) + 1
   if (rows.length > maxRows)
     throw new Error(
@@ -102,12 +150,10 @@ function shoot(file, rows, maxCell, step = ROW_STEP) {
 
   rows.forEach((row, i) => {
     const y = GROUND_Y - i * step
-    const cell = Math.min(maxCell, Math.floor(BG.width / row.length))
-    const width = row.length * cell
+    const { width, lefts } = place(row)
     if (i > 0) putPlanks(width, y)
-    const left = Math.floor((BG.width - width) / 2) - (w - cell) / 2
     row.forEach(({ index, lift }, k) =>
-      putFrame(scene, index, Math.round(left + k * cell), y - h - lift),
+      putFrame(scene, index, lefts[k], y - h - lift),
     )
   })
 
@@ -124,6 +170,15 @@ const framesOf = ({ name, from, to }) =>
     lift: LIFT[name] ?? 0,
   }))
 const { frameTags } = json.meta
+if (frameTags.some(({ name }) => name === "guard")) {
+  const frame = ([tag, i]) => ({
+    index: frameTags.find(({ name }) => name === tag).from + i,
+    lift: 0,
+  })
+  const rows = BOSS_ROWS.map((row) => row.map(frame))
+  shoot("screenshot.png", rows, byShape, BOSS_ROW_STEP)
+  process.exit()
+}
 // Бросок есть и у разбойника, но у него он один и стоит среди остальных движений
 const hasStrikes = frameTags.some(({ name }) => name === "strikeDown")
 const isAttack = (name) => hasStrikes && /strike|throw/i.test(name)
@@ -153,11 +208,16 @@ for (const group of groups) {
     row.push(...frames)
   }
 }
-shoot("screenshot.png", rows, cell, rows.length > 3 ? CLOSE_ROW_STEP : ROW_STEP)
+shoot(
+  "screenshot.png",
+  rows,
+  evenly(cell),
+  rows.length > 3 ? CLOSE_ROW_STEP : ROW_STEP,
+)
 
 if (hasStrikes) {
   const attacks = frameTags.filter(({ name }) => ATTACKS.includes(name))
-  shoot("strikes.png", attacks.map(framesOf), STRIKE_CELL)
+  shoot("strikes.png", attacks.map(framesOf), evenly(STRIKE_CELL))
 }
 
 // Вприсядку снизу вверх: шаг, удары, стойка с броском и попаданием
@@ -171,5 +231,5 @@ if (crouched.length > 0) {
     rowOf("crouchStrikeUp"),
     rowOf("crouch", "crouchThrow", "crouchHurt"),
   ]
-  shoot("crouch.png", rows, STRIKE_CELL, CLOSE_ROW_STEP)
+  shoot("crouch.png", rows, evenly(STRIKE_CELL), CLOSE_ROW_STEP)
 }

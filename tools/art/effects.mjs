@@ -1,12 +1,17 @@
 // Эффекты боя. Искры — вспышка там, где световой меч достал врага или отбил кинжал: тёплая,
-// чтобы не сливаться с зелёным следом клинка. Кадры 32×32, центр вспышки — в центре кадра
+// чтобы не сливаться с зелёным следом клинка. Удар по щиту сёгуна высекает холодные.
+// Кадры 32×32, центр вспышки — в центре кадра
 import { Img, asepriteJson, frameLayers } from "./lib.mjs"
+import { GHOST } from "./palette.mjs"
 
 const SIZE = 32
 const { Layer, composite } = frameLayers(SIZE, SIZE, SIZE / 2, SIZE / 2)
 
-/** От белого жара к остывающей искре */
-const HEAT = ["#fff8e6", "#ffdf8f", "#ff9a3d", "#c4452a"]
+/** От белого жара к остывающей искре: hit — удар попал, block — его отбил призрачный щит */
+const TONES = {
+  hit: ["#fff8e6", "#ffdf8f", "#ff9a3d", "#c4452a"],
+  block: [GHOST.core, GHOST.light, GHOST.base, GHOST.dark],
+}
 
 /** Лучи и искры разлетаются по этим углам, градусы; k — во сколько раз дальше обычного */
 const SPREAD = [
@@ -28,7 +33,7 @@ const FRAMES = [
   { ms: 70, core: 0, from: 11, to: 14, heat: [2, 3], drop: 1.5 },
 ]
 
-function drawFrame({ core, from, to, heat, drop = 0 }) {
+function drawFrame({ core, from, to, heat, drop = 0 }, tones) {
   const rays = new Layer({ edge: null })
   for (const { angle, k } of SPREAD) {
     const a = (angle * Math.PI) / 180
@@ -37,22 +42,24 @@ function drawFrame({ core, from, to, heat, drop = 0 }) {
       rays.set(
         Math.cos(a) * r,
         -Math.sin(a) * r + drop,
-        HEAT[heat[Math.floor(t * heat.length)]],
+        tones[heat[Math.floor(t * heat.length)]],
       )
     }
   }
   const middle = new Layer({ edge: null })
-  if (core) middle.disc(0, 0, core, HEAT[1]).disc(0, 0, core - 1, HEAT[0])
+  if (core) middle.disc(0, 0, core, tones[1]).disc(0, 0, core - 1, tones[0])
   return composite([rays, middle]).frame
 }
 
 /** Лист кадров в одну строку и JSON в формате экспорта Aseprite */
 export function buildHitSparks() {
-  const img = new Img(SIZE * FRAMES.length, SIZE)
-  FRAMES.forEach((f, i) => {
-    for (const [key, color] of drawFrame(f))
+  const frames = Object.entries(TONES).flatMap(([tag, tones]) =>
+    FRAMES.map((frame) => ({ ...frame, tag, tones })),
+  )
+  const img = new Img(SIZE * frames.length, SIZE)
+  frames.forEach((f, i) => {
+    for (const [key, color] of drawFrame(f, f.tones))
       img.set((key % SIZE) + i * SIZE, Math.floor(key / SIZE), color)
   })
-  const frames = FRAMES.map(({ ms }) => ({ tag: "hit", ms }))
   return { img, json: asepriteJson(frames, SIZE, SIZE, "hit.png") }
 }

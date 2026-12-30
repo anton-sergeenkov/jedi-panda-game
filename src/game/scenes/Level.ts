@@ -1,6 +1,7 @@
 import Phaser from "phaser"
 import { ASSETS, REGISTRY, SCENES } from "../constants"
 import { debugInfo } from "../dev/debugInfo"
+import { devOptions } from "../dev/devOptions"
 import { Bandit } from "../entities/Bandit"
 import { Checkpoint } from "../entities/Checkpoint"
 import { Crate } from "../entities/Crate"
@@ -14,10 +15,12 @@ import { Skeleton } from "../entities/Skeleton"
 import { EventBus } from "../EventBus"
 import { rollLoot, type Loot } from "../logic/loot"
 import { overlaps, type Box } from "../logic/strikeArea"
+import { BossFight } from "../systems/BossFight"
 import { InputActions } from "../systems/InputActions"
 import {
   createLevelMap,
   MAP,
+  mapAreas,
   mapPoints,
   type LevelMap,
 } from "../systems/levelMap"
@@ -36,18 +39,23 @@ const FALL_LIMIT = 64
 /** Возвращается герой чуть выше земли у контрольной точки и приземляется, как и на старте уровня */
 const RESPAWN_HEIGHT = 30
 
+/** С галочкой «сразу к боссу» в dev-панели герой начинает на столько px правее края арены */
+const ARENA_START = 76
+
 /** Где вспыхивают искры удара: на столько px от стоп героя выше и на столько глубже края врага */
 const SPARKS = { height: 24, depth: 5 }
 
 /** Сколько длится поражение, прежде чем игра замрёт и появится экран поражения */
 const FAIL_DELAY_MS = 900
-/** Сколько герой стоит на финише, прежде чем появится экран победы */
+/** Сколько герой стоит на финише или над поверженным боссом, прежде чем появится экран победы */
 const WIN_DELAY_MS = 900
 
 export class Level extends Phaser.Scene {
   private player!: Player
   private actions!: InputActions
   private enemies: Enemy[] = []
+  /** Бой с боссом. null — на карте его нет */
+  private bossFight: BossFight | null = null
   private daggers!: Phaser.Physics.Arcade.Group
   private shurikens!: Phaser.Physics.Arcade.Group
   /** Целые ящики */
@@ -85,13 +93,10 @@ export class Level extends Phaser.Scene {
 
     const { map, ground, addFrontDecor } = createLevelMap(this, ASSETS.level01)
 
-    const spawn = map.findObject(MAP.objectLayer, (o) => o.name === MAP.spawn)
-    if (spawn?.x === undefined || spawn.y === undefined) {
-      throw new Error(
-        `Карта ${ASSETS.level01}: нет точки "${MAP.spawn}" в слое "${MAP.objectLayer}"`,
-      )
-    }
-    this.respawnPoint = { x: spawn.x, y: spawn.y }
+    const arena = mapAreas(map, MAP.arena)[0]
+    const lair = mapPoints(map, MAP.boss)[0]
+    const spawn = this.spawnPoint(map, arena && lair && { arena, lair })
+    this.respawnPoint = spawn
     this.finishX = mapPoints(map, MAP.finish)[0]?.x ?? Infinity
 
     // Стены мира слева и справа; снизу нет — герой падает в пропасть
@@ -144,18 +149,31 @@ export class Level extends Phaser.Scene {
     )
     this.debris = []
 
-    // Противники — точки классов bandit и skeleton в слое объектов: точка — там, где стоят ноги
+    // Противники — точки классов bandit, skeleton и boss в слое объектов: точка — там, где стоят
+    // ноги
+    const canWalk = (area: Box, walker: Enemy) =>
+      this.canWalk(ground, area, walker)
     this.enemies = [
       ...mapPoints(map, MAP.bandit).map(
         ({ x, y }) => new Bandit(this, x, y, throwDagger),
       ),
       ...mapPoints(map, MAP.skeleton).map(
-        ({ x, y }) =>
-          new Skeleton(this, x, y, (area, walker) =>
-            this.canWalk(ground, area, walker),
-          ),
+        ({ x, y }) => new Skeleton(this, x, y, canWalk),
       ),
     ]
+    this.bossFight =
+      arena && lair
+        ? new BossFight(this, {
+            arena,
+            lair,
+            enemies: this.enemies,
+            canWalk,
+            crates: this.crates,
+            breakCrate: (crate, direction) => this.breakCrate(crate, direction),
+            hitPlayer: (fromX) => this.hitPlayer(fromX),
+            onWin: () => this.win(),
+          })
+        : null
     for (const enemy of this.enemies) enemy.faceTowards(spawn.x)
 
     this.actions = new InputActions(this)
@@ -166,9 +184,12 @@ export class Level extends Phaser.Scene {
     addFrontDecor()
 
     this.addCollisions(ground)
+    this.bossFight?.addCollisions(this.player, ground, this.shurikens)
 
     this.registry.set(REGISTRY.maxHealth, this.player.health.max)
     this.registry.set(REGISTRY.maxShurikens, this.player.shurikens.max)
+    this.registry.set(REGISTRY.maxBossHealth, 0)
+    this.registry.set(REGISTRY.bossHealth, 0)
     this.showSupplies()
 
     const camera = this.cameras.main
@@ -219,15 +240,19 @@ export class Level extends Phaser.Scene {
       this.strikeEnemies(strikeArea)
       this.strikeCrates(strikeArea)
       this.strikeDaggers(strikeArea)
+      this.bossFight?.strikeFires(strikeArea, this.player.facing)
     }
 
     const target = this.over
       ? null
       : { x: this.player.x, groundY: this.player.groundY }
-    for (const enemy of this.enemies) {
-      enemy.update(time, delta, target)
-      if (enemy instanceof Skeleton) this.skeletonStrikes(enemy)
+    // Босс может поднять скелетов: они начнут ходить со следующего кадра
+    for (const enemy of [...this.enemies]) {
+      const outside = this.bossFight?.shutsOut(enemy)
+      enemy.update(time, delta, outside ? null : target)
+      this.enemyStrikes(enemy)
     }
+    this.bossFight?.update(delta)
 
     for (const point of this.checkpoints) {
       if (!this.over && point.reach(this.player.x)) {
@@ -252,6 +277,25 @@ export class Level extends Phaser.Scene {
     if (this.restarting) return
     this.restarting = true
     this.scene.restart()
+  }
+
+  /** Где герой начинает уровень: точка spawn, а с галочкой «сразу к боссу» — вход на арену */
+  private spawnPoint(
+    map: LevelMap["map"],
+    boss?: { arena: Box; lair: { y: number } },
+  ): { x: number; y: number } {
+    if (boss && devOptions.startAtBoss)
+      return {
+        x: boss.arena.left + ARENA_START,
+        y: boss.lair.y - RESPAWN_HEIGHT,
+      }
+    const spawn = map.findObject(MAP.objectLayer, (o) => o.name === MAP.spawn)
+    if (spawn?.x === undefined || spawn.y === undefined) {
+      throw new Error(
+        `Карта ${ASSETS.level01}: нет точки "${MAP.spawn}" в слое "${MAP.objectLayer}"`,
+      )
+    }
+    return { x: spawn.x, y: spawn.y }
   }
 
   /** Нет ли на этом месте стен и ящиков. Мостки не мешают: снизу герой проходит сквозь них */
@@ -312,10 +356,15 @@ export class Level extends Phaser.Scene {
     // Противник твёрдый: сквозь него не пройти, только перепрыгнуть. Касание не ранит,
     // а с головы герой соскальзывает. Смотрим на касание противника, а не героя: у героя
     // под ногами может быть ящик
-    add.collider(player, enemies, (_player, object) => {
-      const enemy = object as Enemy
-      if (enemy.body.touching.up) player.slideOff(enemy.x)
-    })
+    add.collider(
+      player,
+      enemies,
+      (_player, object) => {
+        const enemy = object as Enemy
+        if (enemy.body.touching.up) player.slideOff(enemy.x)
+      },
+      (_player, enemy) => (enemy as Enemy).solid,
+    )
 
     // Кинжал втыкается в землю, стены и ящики; сквозь мостки пролетает: они твёрдые только сверху
     add.collider(daggers, ground, (dagger) => (dagger as Dagger).recycle())
@@ -342,8 +391,8 @@ export class Level extends Phaser.Scene {
       const shuriken = object as Shuriken
       shuriken.recycle()
       const x = shuriken.x + SPARKS.depth * shuriken.direction
-      showHitSparks(this, x, shuriken.y)
-      ;(enemy as Enemy).hurt(shuriken.x - shuriken.direction)
+      const fromX = shuriken.x - shuriken.direction
+      this.wound(enemy as Enemy, fromX, x, shuriken.y)
     })
 
     add.overlap(player, pickups, (_player, object) => {
@@ -352,30 +401,45 @@ export class Level extends Phaser.Scene {
     })
   }
 
-  /** Клинок ранит противников, до которых достал */
+  /** Клинок ранит противников, до которых достал. Погибшего и исчезнувшего не задеть: тела нет */
   private strikeEnemies(area: Box): void {
     for (const enemy of this.enemies) {
-      if (enemy.dead || !overlaps(area, enemy.body)) continue
+      if (!enemy.body.enable || !overlaps(area, enemy.body)) continue
       if (!this.player.strike(enemy)) continue
       const { left, right, top, bottom } = enemy.body
       const x =
         this.player.facing > 0 ? left + SPARKS.depth : right - SPARKS.depth
       const y = Phaser.Math.Clamp(area.bottom - SPARKS.height, top, bottom)
-      showHitSparks(this, x, y)
-      enemy.hurt(this.player.x)
+      this.wound(enemy, this.player.x, x, y)
     }
   }
 
-  /** Нагината скелета достала героя. Щит удар отбивает, во время неуязвимости он проходит мимо */
-  private skeletonStrikes(skeleton: Skeleton): void {
-    const { strikeArea } = skeleton
-    if (!strikeArea || !overlaps(strikeArea, this.player.body)) return
-    if (this.player.health.protectedMs > 0) {
+  /**
+   * Меч или сюрикен попал в противника; fromX — откуда, x и y — куда. От неуязвимого удар
+   * отскакивает с холодными искрами
+   */
+  private wound(enemy: Enemy, fromX: number, x: number, y: number): void {
+    const wounded = enemy.hurt(fromX)
+    if (wounded || enemy.guarded)
+      showHitSparks(this, x, y, wounded ? "hit" : "block")
+  }
+
+  /**
+   * Нагината скелета или меч босса достали героя. Щит удар отбивает, во время неуязвимости он
+   * проходит мимо
+   */
+  private enemyStrikes(enemy: Enemy): void {
+    const { strikeArea } = enemy
+    const { player } = this
+    if (!strikeArea || !overlaps(strikeArea, player.body)) return
+    if (player.health.protectedMs > 0) {
       const { top, bottom } = strikeArea
-      const x = this.player.x - skeleton.facing * SPARKS.depth
-      showHitSparks(this, x, (top + bottom) / 2)
-      skeleton.spendStrike()
-    } else if (this.hitPlayer(skeleton.x)) skeleton.spendStrike()
+      const { top: head, bottom: feet } = player.body
+      const x = player.x + Math.sign(enemy.x - player.x) * SPARKS.depth
+      const y = (Math.max(top, head) + Math.min(bottom, feet)) / 2
+      showHitSparks(this, x, y)
+      enemy.spendStrike()
+    } else if (this.hitPlayer(enemy.x)) enemy.spendStrike()
   }
 
   /** Клинок разбивает ящики, до которых достал */
@@ -480,10 +544,11 @@ export class Level extends Phaser.Scene {
   }
 
   /**
-   * Герой дошёл до финиша. Дальше он останавливается сам, а интерфейс через мгновение показывает
-   * победу. Игра под окном не замирает: герой стоит в воротах живой
+   * Герой победил босса или дошёл до финиша. Дальше он останавливается сам, а интерфейс через
+   * мгновение показывает победу. Игра под окном не замирает: герой стоит живой
    */
   private win(): void {
+    if (this.over) return
     this.over = true
     this.actions.mute()
     this.time.delayedCall(WIN_DELAY_MS, () => EventBus.emit("levelCompleted"))

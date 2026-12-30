@@ -14,10 +14,14 @@ import {
   W,
 } from "./tileset.mjs"
 
-/** Уровень из трёх частей: дорога до ворот, дорога к храму и двор храма. С какой колонки каждая */
+/**
+ * Уровень из четырёх частей: дорога до ворот, дорога к храму, двор храма и арена босса.
+ * С какой колонки каждая
+ */
 const TEMPLE = 150
 const YARD = 300
-const WIDTH = 440
+const ARENA = 440
+const WIDTH = 474
 const HEIGHT = 23
 const TILESET = { name: "temple", image: "../tilesets/temple.png" }
 
@@ -52,7 +56,7 @@ const GROUND = [
   [367, 385, 19],
   [386, 391, 17],
   [392, 404, 15],
-  [410, 439, 19],
+  [410, 473, 19],
 ]
 
 /** Каменная кладка: [первая колонка, последняя колонка, верхняя строка, нижняя строка] */
@@ -65,6 +69,9 @@ const STONE = [
   [249, 251, 17, 18],
   [291, 292, 18, 18],
   [293, 299, 17, 18],
+  // арена: вымощена, справа упирается в стену храма
+  [440, 470, 19, 19],
+  [471, 473, 0, 19],
 ]
 
 /**
@@ -140,8 +147,13 @@ const SKELETONS = [149, 311, 334, 352, 359, 403, 418]
 /** Контрольные точки: левый край колонки. 137 — середина ворот, которыми кончается первая часть */
 const CHECKPOINTS = [137, 302, 369]
 
-/** Финиш: левый край колонки, середина последних ворот тории */
-const FINISH = 435
+/**
+ * Босс: левый край колонки, середина последних тории, — там он ждёт героя. Арена: [первая
+ * колонка, последняя колонка]. Она ровно в экран шириной и начинается в середине тории перед ней:
+ * там за спиной у героя встаёт стена огня. Пол ровный и без ям: босс ходит по всей арене
+ */
+const BOSS = 466
+const BOSS_ARENA = [434, 473]
 
 /** Сторона ящика, px */
 const CRATE = 28
@@ -176,6 +188,9 @@ const CRATES = [
   [393, 15, 1],
   [414, 19, 2],
   [430, 19, 1],
+  // по краям арены: припасы на бой с боссом
+  [445, 19, 1],
+  [470, 19, 1],
 ]
 
 export function buildLevel01() {
@@ -434,6 +449,20 @@ export function buildLevel01() {
     bamboo(439, 8)
   }
 
+  // Середина арены открыта: перед тёмным декором босса и его замахов не разглядеть
+  const decorateArena = () => {
+    stack(441, TILES.brazier)
+    stack(443, TILES.banner)
+    pillar(447, 6)
+    single(449, TILES.bones[1])
+    single(452, TILES.sword)
+    single(455, TILES.skull)
+    single(457, TILES.sword)
+    single(459, TILES.bones[0])
+    pillar(461, 6)
+    torii(463)
+  }
+
   // ---------- мелкий декор на поверхности ----------
   const scatter = (from, to) => {
     for (let c = from; c <= to; c++) {
@@ -455,7 +484,8 @@ export function buildLevel01() {
   for (const [from, to, seed, decorate] of [
     [0, TEMPLE - 1, 2026, decorateRoad],
     [TEMPLE, YARD - 1, 2027, decorateTemple],
-    [YARD, WIDTH - 1, 2028, decorateYard],
+    [YARD, ARENA - 1, 2028, decorateYard],
+    [ARENA, WIDTH - 1, 2030, decorateArena],
   ]) {
     random = rng(seed)
     tileGround(from, to)
@@ -532,6 +562,13 @@ export function buildLevel01() {
     rotation: 0,
     visible: true,
   })
+  /** Прямоугольник от верха карты до земли */
+  const area = (id, name, type, [c0, c1]) => ({
+    ...point(id, name, type, c0 * TILE, 0),
+    point: undefined,
+    width: (c1 - c0 + 1) * TILE,
+    height: surface(c0) * TILE,
+  })
   const middle = (column) => column * TILE + TILE / 2
   const crates = CRATES.flatMap(([c, row, count]) =>
     Array.from({ length: count }, (_, i) => [c * TILE, row * TILE - i * CRATE]),
@@ -542,8 +579,9 @@ export function buildLevel01() {
     ...CHECKPOINTS.map((c) => ["", "checkpoint", c * TILE, surface(c) * TILE]),
     ...crates.map(([x, y]) => ["", "crate", x, y]),
     ...SKELETONS.map((c) => ["", "skeleton", middle(c), surface(c) * TILE]),
-    ["", "finish", FINISH * TILE, surface(FINISH) * TILE],
+    ["", "boss", BOSS * TILE, surface(BOSS) * TILE],
   ].map(([name, type, x, y], i) => point(i + 1, name, type, x, y))
+  objects.push(area(objects.length + 1, "", "arena", BOSS_ARENA))
   const tileLayer = (id, name, data) => ({
     id,
     name,

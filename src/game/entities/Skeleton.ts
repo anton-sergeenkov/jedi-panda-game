@@ -5,8 +5,8 @@ import { strikeArea, type Box } from "../logic/strikeArea"
 import { skeletonTuning as tuning } from "../tuning"
 import { Enemy, type EnemyState, type EnemyTarget } from "./Enemy"
 
-/** Совпадают с тегами анимаций skeleton.json */
-type SkeletonAction = "walk" | "windup" | "strike"
+/** Совпадают с тегами анимаций skeleton.json, кроме rise: это die задом наперёд */
+type SkeletonAction = "walk" | "windup" | "strike" | "rise"
 
 /** Хитбокс в кадре 112×64 — фигура без нагинаты, такой же, как у разбойника */
 const BODY = { width: 22, height: 42, offsetX: 45, offsetY: 22 }
@@ -55,6 +55,16 @@ export class Skeleton extends Enemy {
         },
         update: () => (this.anims.isPlaying ? undefined : "idle"),
       },
+      rise: {
+        enter: () => {
+          this.body.enable = false
+          this.anims.playReverse("die")
+        },
+        exit: () => {
+          this.body.enable = true
+        },
+        update: () => (this.anims.isPlaying ? undefined : "idle"),
+      },
     },
     "idle",
   )
@@ -67,7 +77,11 @@ export class Skeleton extends Enemy {
     this.canWalk = canWalk
   }
 
-  /** Куда достаёт клинок в этом кадре; null — он не ранит */
+  /** Подняться из костей. Пока он встаёт, до него не дотронуться */
+  rise(): void {
+    this.fsm.transition("rise")
+  }
+
   get strikeArea(): Box | null {
     if (this.hitLeft <= 0) return null
     return strikeArea(
@@ -81,7 +95,6 @@ export class Skeleton extends Enemy {
     )
   }
 
-  /** Клинок достал героя: больше этот удар не ранит */
   spendStrike(): void {
     this.hitLeft = 0
   }
@@ -89,6 +102,7 @@ export class Skeleton extends Enemy {
   protected act(delta: number, target: EnemyTarget | null): void {
     this.hitLeft -= delta
     const { state } = this.fsm
+    if (state === "rise") return
     const free = state === "idle" || state === "walk"
     if (target && free) this.faceTowards(target.x)
 

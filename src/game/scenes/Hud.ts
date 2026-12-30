@@ -14,8 +14,15 @@ const MARGIN = 8
 const ICON_GAP = 2
 const ROW_GAP = 3
 
-/** Ряды значков сверху вниз. value и max — ключи registry: сколько полных и сколько всего */
-const ROWS = [
+/** Ряд значков. value и max — ключи registry: сколько полных и сколько всего */
+interface IconRow {
+  texture: string
+  icon: { width: number; height: number; full: number; empty: number }
+  value: string
+  max: string
+}
+/** Ряды героя, слева сверху вниз */
+const ROWS: IconRow[] = [
   {
     texture: ASSETS.health,
     icon: HEART,
@@ -30,6 +37,16 @@ const ROWS = [
   },
 ]
 
+/** Сердца босса — справа, зеркально сердцам героя: пустеют тоже со стороны середины экрана */
+const BOSS_ROW: IconRow = {
+  texture: ASSETS.bossHealth,
+  icon: HEART,
+  value: REGISTRY.bossHealth,
+  max: REGISTRY.maxBossHealth,
+}
+/** Имя босса под его сердцами: появляется вместе с ними, за fade мс */
+const BOSS = { name: "Сёгун Кровавой Луны", color: 0xf3ede0, fade: 500 }
+
 const LEVEL = { number: "Уровень 1", name: "Бамбуковый храм" }
 
 /** Название уровня: высота на старте и на паузе (там под ним стоит окно меню) и цвета */
@@ -43,8 +60,8 @@ const DIM = { color: 0x0d0c10, alpha: 0.55 }
 /**
  * HUD поверх уровня. Работает параллельно с Level: не двигается вместе с камерой и не замирает
  * на паузе. Сердца и сюрикены берёт из registry: Level пишет, HUD перерисовывается по событию
- * changedata. Название уровня видно только на старте и на паузе. Затемняет паузу тоже HUD,
- * а не React: так значки и название остаются яркими
+ * changedata. Сердца и имя босса появляются, когда начался бой. Название уровня видно только
+ * на старте и на паузе. Затемняет паузу тоже HUD, а не React: так значки и название остаются яркими
  */
 export class Hud extends Phaser.Scene {
   private title!: Phaser.GameObjects.Container
@@ -61,11 +78,11 @@ export class Hud extends Phaser.Scene {
       .setVisible(false)
 
     let y = MARGIN
-    const unsubscribe = ROWS.map((row) => {
-      const off = this.addRow(y, row)
+    for (const row of ROWS) {
+      this.addRow(y, row, "left")
       y += row.icon.height + ROW_GAP
-      return off
-    })
+    }
+    this.onRegistry(REGISTRY.maxBossHealth, () => this.showBoss())
 
     this.title = this.add.container(0, TITLE.introY, [
       this.centeredText(0, ASSETS.fontText, LEVEL.number, TITLE.number),
@@ -80,12 +97,11 @@ export class Hud extends Phaser.Scene {
       yoyo: true,
     })
 
-    // registry и события уровня переживают HUD: подписки снимаем вместе с ним
+    // События уровня переживают HUD: подписки снимаем вместе с ним
     const level = this.scene.get(SCENES.level).events
     level.on(Phaser.Scenes.Events.PAUSE, this.showPause, this)
     level.on(Phaser.Scenes.Events.RESUME, this.hidePause, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      unsubscribe.forEach((off) => off())
       level.off(Phaser.Scenes.Events.PAUSE, this.showPause, this)
       level.off(Phaser.Scenes.Events.RESUME, this.hidePause, this)
     })
@@ -114,24 +130,49 @@ export class Hud extends Phaser.Scene {
     return label.setX(Math.round((GAME_WIDTH - label.width) / 2))
   }
 
-  /** Ряд значков, который сам следит за registry. Возвращает функцию отписки */
+  /** Бой начался: сердца босса и его имя */
+  private showBoss(): void {
+    if (this.count(REGISTRY.maxBossHealth) === 0) return
+    this.addRow(MARGIN, BOSS_ROW, "right")
+    const y = MARGIN + HEART.height + ROW_GAP
+    const name = this.add
+      .bitmapText(0, y, ASSETS.fontText, BOSS.name)
+      .setTint(BOSS.color)
+      .setAlpha(0)
+    name.setX(GAME_WIDTH - MARGIN - name.width)
+    this.tweens.add({ targets: name, alpha: 1, duration: BOSS.fade })
+  }
+
+  /** Ряд значков, который сам следит за registry. side — от какого края экрана он начинается */
   private addRow(
     y: number,
-    { texture, icon, value, max }: (typeof ROWS)[number],
-  ): () => void {
-    const count = (key: string) =>
-      (this.registry.get(key) as number | undefined) ?? 0
-    const icons = Array.from({ length: count(max) }, (_, i) =>
-      this.add
-        .image(MARGIN + i * (icon.width + ICON_GAP), y, texture)
-        .setOrigin(0, 0),
-    )
-    const show = () =>
+    { texture, icon, value, max }: IconRow,
+    side: "left" | "right",
+  ): void {
+    const icons = Array.from({ length: this.count(max) }, (_, i) => {
+      const x = MARGIN + i * (icon.width + ICON_GAP)
+      return this.add
+        .image(side === "left" ? x : GAME_WIDTH - x - icon.width, y, texture)
+        .setOrigin(0, 0)
+    })
+    this.onRegistry(value, () =>
       icons.forEach((image, i) =>
-        image.setFrame(i < count(value) ? icon.full : icon.empty),
-      )
+        image.setFrame(i < this.count(value) ? icon.full : icon.empty),
+      ),
+    )
+  }
+
+  private count(key: string): number {
+    return (this.registry.get(key) as number | undefined) ?? 0
+  }
+
+  /** Вызвать show сейчас и при каждом изменении ключа. registry переживает HUD: отписка — с ним */
+  private onRegistry(key: string, show: () => void): void {
+    const event = `changedata-${key}`
     show()
-    this.registry.events.on(`changedata-${value}`, show)
-    return () => this.registry.events.off(`changedata-${value}`, show)
+    this.registry.events.on(event, show)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+      this.registry.events.off(event, show),
+    )
   }
 }

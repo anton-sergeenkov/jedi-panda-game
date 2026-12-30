@@ -112,4 +112,13 @@ describe("Health", () => {
     expect(health.current).toBe(2)
     expect(health.protectedMs).toBe(5000)
   })
+
+  it("может кончиться сразу, даже во время неуязвимости и под щитом", () => {
+    const health = new Health(5)
+    health.hit(1000)
+    health.protect(1000)
+    health.exhaust()
+    expect(health.dead).toBe(true)
+    expect(health.invulnerableMs).toBe(0)
+  })
 })

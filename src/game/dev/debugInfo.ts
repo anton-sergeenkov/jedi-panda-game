@@ -2,4 +2,5 @@
 export const debugInfo = {
   playerState: "",
   health: 0,
+  boss: "",
 }

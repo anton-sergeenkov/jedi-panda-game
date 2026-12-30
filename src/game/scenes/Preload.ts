@@ -31,6 +31,12 @@ export class Preload extends Phaser.Scene {
       ASSETS.hero,
       ASSETS.bandit,
       ASSETS.skeleton,
+      ASSETS.shogun,
+      ASSETS.ghostFire,
+      ASSETS.ghostWave,
+      ASSETS.ghostWall,
+      ASSETS.ghostMark,
+      ASSETS.ghostShield,
       ASSETS.hit,
       ASSETS.shuriken,
       ASSETS.crate,
@@ -43,10 +49,11 @@ export class Preload extends Phaser.Scene {
         `sprites/${sprite}.json`,
       )
     this.load.image(ASSETS.dagger, "sprites/dagger.png")
-    this.load.spritesheet(ASSETS.health, "ui/health.png", {
-      frameWidth: HEART.width,
-      frameHeight: HEART.height,
-    })
+    for (const hearts of [ASSETS.health, ASSETS.bossHealth])
+      this.load.spritesheet(hearts, `ui/${hearts}.png`, {
+        frameWidth: HEART.width,
+        frameHeight: HEART.height,
+      })
     this.load.spritesheet(ASSETS.shurikenIcon, "ui/shuriken.png", {
       frameWidth: SHURIKEN_ICON.width,
       frameHeight: SHURIKEN_ICON.height,

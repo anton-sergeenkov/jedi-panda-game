@@ -2,6 +2,7 @@ import Phaser from "phaser"
 import { AttackTimer } from "../logic/AttackTimer"
 import { Health } from "../logic/Health"
 import type { State } from "../logic/StateMachine"
+import type { Box } from "../logic/strikeArea"
 import { HitFlash } from "./HitFlash"
 
 /** Состояния, общие для всех противников. Совпадают с тегами анимаций */
@@ -48,9 +49,10 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
   protected readonly timer = new AttackTimer()
 
+  protected readonly health: Health
+  protected readonly hitFlash = new HitFlash(this)
+
   private readonly tuning: EnemyTuning
-  private readonly health: Health
-  private readonly hitFlash = new HitFlash(this)
   /** Сколько мс ещё приходит в себя после удара */
   private stunLeft = 0
 
@@ -80,6 +82,24 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     return this.health.dead
   }
 
+  /** Сквозь него не пройти. false — герой проходит насквозь */
+  get solid(): boolean {
+    return true
+  }
+
+  /** Сейчас его не ранить: удары отскакивают */
+  get guarded(): boolean {
+    return false
+  }
+
+  /** Куда достаёт его оружие в этом кадре; null — оно не ранит */
+  get strikeArea(): Box | null {
+    return null
+  }
+
+  /** Оружие достало героя: больше этот удар не ранит */
+  spendStrike(): void {}
+
   /** Направление взгляда: 1 — вправо, −1 — влево */
   get facing(): number {
     return this.flipX ? -1 : 1
@@ -92,21 +112,22 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /**
    * Удар меча или попадание сюрикена; fromX — откуда оно пришло: туда противник повернётся,
-   * а упадёт в другую сторону
+   * а упадёт в другую сторону. Возвращает true, если оно ранило
    */
-  hurt(fromX: number): void {
-    if (!this.health.hit(0)) return
+  hurt(fromX: number): boolean {
+    if (!this.health.hit(0)) return false
     this.faceTowards(fromX)
     this.hitFlash.start()
-    if (this.dead) {
-      // Тело без хитбокса: герой проходит по нему, меч и кинжалы его не задевают
-      this.disableBody()
-      this.fsm.transition("die")
-      return
-    }
-    this.stunLeft = this.tuning.hitStunMs
-    this.timer.interrupt(this.tuning.hitStunMs)
-    this.fsm.transition("hurt")
+    if (this.dead) this.die()
+    else this.stun(this.tuning.hitStunMs)
+    return true
+  }
+
+  /** Погибнуть сразу, без удара */
+  perish(): void {
+    if (this.dead) return
+    this.health.exhaust()
+    this.die()
   }
 
   /** target — герой или null, если на него больше не смотрим (поражение) */
@@ -121,6 +142,19 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
 
     this.act(delta, target && this.sees(target) ? target : null)
     this.fsm.update(delta / 1000)
+  }
+
+  /** Тело остаётся без хитбокса: герой проходит по нему, меч и кинжалы его не задевают */
+  protected die(): void {
+    this.disableBody()
+    this.fsm.transition("die")
+  }
+
+  /** Выбить из колеи на ms: замах сбит, противник приходит в себя */
+  protected stun(ms: number): void {
+    this.stunLeft = ms
+    this.timer.interrupt(ms)
+    this.fsm.transition("hurt")
   }
 
   /** Общие состояния. Наследник добавляет к ним свои: их имена — S */

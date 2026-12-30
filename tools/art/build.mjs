@@ -1,7 +1,7 @@
 // Собирает графику игры в public/.
-//   npm run art                      — герой, противники, искры удара, сюрикен, ящик и предметы
-//                                      из него, фонарь, тайлсет, фоны, HUD, шрифт, окна меню,
-//                                      логотип и иконки сайта
+//   npm run art                      — герой, противники, босс и его огонь, искры удара, сюрикен,
+//                                      ящик и предметы из него, фонарь, тайлсет, фоны, HUD, шрифт,
+//                                      окна меню, логотип и иконки сайта
 //   npm run art -- level             — то же и карта level-01 (затрёт правки, сделанные в Tiled!)
 //   npm run art -- --preview <папка> — ещё и увеличенные превью для проверки
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
@@ -13,13 +13,19 @@ import { buildCheckpoint } from "./checkpoint.mjs"
 import { buildCrate } from "./crate.mjs"
 import { buildHitSparks } from "./effects.mjs"
 import { buildFonts } from "./font.mjs"
+import { buildGhost } from "./ghost.mjs"
 import { buildHero } from "./hero.mjs"
-import { buildHealthIcons, buildShurikenIcons } from "./hud.mjs"
+import {
+  buildBossHealthIcons,
+  buildHealthIcons,
+  buildShurikenIcons,
+} from "./hud.mjs"
 import { buildItems } from "./items.mjs"
 import { buildLevel01, stringifyMap, tilesetJson } from "./level01.mjs"
 import { buildIcon, buildLogo, buildTouchIcon } from "./logo.mjs"
 import { enlarge } from "./lib.mjs"
 import { buildMenuCursor, buildMenuFrame } from "./menu.mjs"
+import { buildShogun } from "./shogun.mjs"
 import { buildShuriken } from "./shuriken.mjs"
 import { buildSkeleton } from "./skeleton.mjs"
 import { buildSvgLogo } from "./svg-logo.mjs"
@@ -52,6 +58,8 @@ for (const [name, { img, json }] of Object.entries({
   hero: buildHero(),
   bandit: buildBandit(),
   skeleton: buildSkeleton(),
+  shogun: buildShogun(),
+  ...buildGhost(),
   hit: buildHitSparks(),
   shuriken: buildShuriken(),
   crate: buildCrate(),
@@ -84,6 +92,7 @@ for (const [name, img] of Object.entries(buildBackgrounds()))
   savePng(`assets/backgrounds/${name}.png`, img, 2)
 
 savePng("assets/ui/health.png", buildHealthIcons(), 8)
+savePng("assets/ui/boss-health.png", buildBossHealthIcons(), 8)
 savePng("assets/ui/shuriken.png", buildShurikenIcons(), 8)
 
 // Шрифт: атлас с разметкой — для Phaser, ttf — для меню React

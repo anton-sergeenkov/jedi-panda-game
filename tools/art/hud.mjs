@@ -1,6 +1,7 @@
-// HUD: значки здоровья и сюрикенов. У каждого два кадра в одну строку: полный и пустой
+// HUD: значки здоровья героя, здоровья босса и сюрикенов. У каждого два кадра в одну строку:
+// полный и пустой
 import { Img, frameLayers } from "./lib.mjs"
-import { RED } from "./palette.mjs"
+import { GHOST, RED } from "./palette.mjs"
 import { drawShuriken } from "./shuriken.mjs"
 
 export const HEART = { width: 11, height: 10 }
@@ -13,6 +14,14 @@ const PAL = {
   W: "#f3d6c8", // блик
   D: "#3a2a33", // пустое сердце
   d: "#2a1f27",
+}
+/** Сердце босса — из призрачного огня: с сердцами героя не спутать */
+const GHOSTLY = {
+  ...PAL,
+  R: GHOST.base,
+  r: GHOST.dark,
+  Q: GHOST.light,
+  W: GHOST.core,
 }
 /** Пустой сюрикен — тех же тонов, что и пустое сердце */
 const SPENT = { light: PAL.D, dark: PAL.d, tip: PAL.D, hole: PAL.o }
@@ -31,17 +40,19 @@ const FULL = [
 const EMPTY = FULL.map((row) => row.replace(/[RQW]/g, "D").replace(/r/g, "d"))
 
 /** Лист из двух кадров: 0 — полное сердце, 1 — пустое */
-export function buildHealthIcons() {
+function drawHearts(pal) {
   const { width: w, height: h } = HEART
   const { Layer, composite } = frameLayers(w, h, 1)
   const img = new Img(w * 2, h)
   ;[FULL, EMPTY].forEach((rows, i) => {
     const { frame } = composite([new Layer().ascii(rows, 0, 1)])
     for (const [key, c] of frame)
-      img.set((key % w) + i * w, Math.floor(key / w), PAL[c])
+      img.set((key % w) + i * w, Math.floor(key / w), pal[c])
   })
   return img
 }
+export const buildHealthIcons = () => drawHearts(PAL)
+export const buildBossHealthIcons = () => drawHearts(GHOSTLY)
 
 export const SHURIKEN = { width: 11, height: 11 }
 

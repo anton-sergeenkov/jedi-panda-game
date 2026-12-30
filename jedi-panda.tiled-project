@@ -49,6 +49,24 @@
       "name": "finish",
       "type": "class",
       "useAs": ["object"]
+    },
+    {
+      "color": "#ffa42d2b",
+      "drawFill": true,
+      "id": 6,
+      "members": [],
+      "name": "boss",
+      "type": "class",
+      "useAs": ["object"]
+    },
+    {
+      "color": "#ffa42d2b",
+      "drawFill": false,
+      "id": 7,
+      "members": [],
+      "name": "arena",
+      "type": "class",
+      "useAs": ["object"]
     }
   ]
 }

@@ -46,6 +46,11 @@ function fogAt(x, y, from, to) {
 
 // ---------- небо ----------
 
+/**
+ * Здесь в игре имя босса. Небо стоит на месте, и звезда у самых букв читалась бы как точка
+ */
+const BOSS_NAME = { left: 512, top: 20, bottom: 34 }
+
 function sky() {
   const img = new Img(W, H)
   const horizon = 300
@@ -66,8 +71,11 @@ function sky() {
     const x = Math.floor(random() * W)
     const y = Math.floor(Math.pow(random(), 1.8) * 190)
     const bright = random() < 0.15
+    const rays = bright && random() < 0.4
+    if (x > BOSS_NAME.left && y > BOSS_NAME.top && y < BOSS_NAME.bottom)
+      continue
     img.set(x, y, bright ? STAR.bright : STAR.dim)
-    if (bright && random() < 0.4) {
+    if (rays) {
       img
         .set(x - 1, y, STAR.dim)
         .set(x + 1, y, STAR.dim)

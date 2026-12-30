@@ -21,6 +21,12 @@ export const ASSETS = {
   hero: "hero",
   bandit: "bandit",
   skeleton: "skeleton",
+  shogun: "shogun",
+  ghostFire: "ghost-fire",
+  ghostWave: "ghost-wave",
+  ghostWall: "ghost-wall",
+  ghostMark: "ghost-mark",
+  ghostShield: "ghost-shield",
   dagger: "dagger",
   hit: "hit",
   shuriken: "shuriken",
@@ -28,6 +34,7 @@ export const ASSETS = {
   items: "items",
   checkpoint: "checkpoint",
   health: "health",
+  bossHealth: "boss-health",
   shurikenIcon: "shuriken-icon",
   fontText: "font-text",
   fontTitle: "font-title",
@@ -39,7 +46,10 @@ export const ASSETS = {
   bgBamboo: "bg-bamboo",
 } as const
 
-/** Значки HUD (tools/art/hud.mjs): кадры полного и пустого сердца, целого и потраченного сюрикена */
+/**
+ * Значки HUD (tools/art/hud.mjs): кадры полного и пустого сердца, целого и потраченного сюрикена.
+ * Сердца героя и босса одного размера
+ */
 export const HEART = { width: 11, height: 10, full: 0, empty: 1 } as const
 export const SHURIKEN_ICON = {
   width: 11,
@@ -54,4 +64,7 @@ export const REGISTRY = {
   maxHealth: "hero-max-health",
   shurikens: "hero-shurikens",
   maxShurikens: "hero-max-shurikens",
+  bossHealth: "boss-health",
+  /** 0 — боя с боссом нет, и его сердца не видны */
+  maxBossHealth: "boss-max-health",
 } as const

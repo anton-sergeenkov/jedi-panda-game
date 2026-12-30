@@ -1,5 +1,6 @@
 import type Phaser from "phaser"
 import { ASSETS } from "../constants"
+import type { Box } from "../logic/strikeArea"
 
 /** Имена в карте Tiled, на которые опирается код. Правила — в @misc/art-pipeline.md */
 export const MAP = {
@@ -17,6 +18,10 @@ export const MAP = {
   checkpoint: "checkpoint",
   /** Класс финиша: дойдя до этой точки, герой побеждает */
   finish: "finish",
+  /** Класс точки-босса: точка — там, где он стоит, пока герой не вошёл на арену */
+  boss: "boss",
+  /** Класс прямоугольника-арены: войдя в неё, герой начинает бой с боссом. Без босса не нужна */
+  arena: "arena",
   /** Класс ящика: точка — на земле, под серединой его дна */
   crate: "crate",
   /** Свойство тайла: твёрдый только сверху, снизу сквозь него можно запрыгнуть */
@@ -71,4 +76,15 @@ export function mapPoints(
       x === undefined || y === undefined ? [] : [{ x, y }],
     )
     .sort((a, b) => a.x - b.x)
+}
+
+/** Прямоугольники класса type из слоя объектов */
+export function mapAreas(map: Phaser.Tilemaps.Tilemap, type: string): Box[] {
+  const objects = map.filterObjects(MAP.objectLayer, (o) => o.type === type)
+  return (objects ?? []).map(({ x = 0, y = 0, width = 0, height = 0 }) => ({
+    left: x,
+    right: x + width,
+    top: y,
+    bottom: y + height,
+  }))
 }
