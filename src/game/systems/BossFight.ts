@@ -114,10 +114,13 @@ export class BossFight {
     add.overlap(player, fires, (_player, object) => {
       const fire = object as GhostFire
       if (!fire.harmful) return
+      if (player.health.protectedMs > 0) {
+        if (fire.deflectable) this.deflect(fire, player.facing)
+        return
+      }
       // Огонь отбрасывает героя туда, куда летел, а тот, что кружит, — прочь от сёгуна
       const from = fire.orbiting ? boss.x : player.x - fire.direction
-      if (player.health.protectedMs > 0) this.deflect(fire, player.facing)
-      else if (level.hitPlayer(from)) fire.burst()
+      if (level.hitPlayer(from)) fire.burst()
     })
     add.overlap(player, waves, (_player, object) => {
       const wave = object as FireWave
@@ -151,7 +154,8 @@ export class BossFight {
     add.overlap(shurikens, fires, (shuriken, object) => {
       const fire = object as GhostFire
       if (!fire.harmful) return
-      fire.burst()
+      if (fire.deflectable) fire.burst()
+      else this.repel(fire)
       ;(shuriken as Shuriken).recycle()
     })
   }
@@ -184,11 +188,16 @@ export class BossFight {
     this.crushCrates()
   }
 
-  /** Клинок героя отбивает огни, которые задел: они летят туда, куда герой бьёт */
+  /**
+   * Клинок героя отбивает огни, которые задел: они летят туда, куда герой бьёт. А от тех, что ещё
+   * кружат вокруг сёгуна, клинок отскакивает
+   */
   strikeFires(area: Box, direction: number): void {
-    for (const fire of this.fires.getChildren() as GhostFire[])
-      if (fire.harmful && overlaps(area, fire.body))
-        this.deflect(fire, direction)
+    for (const fire of this.fires.getChildren() as GhostFire[]) {
+      if (!fire.harmful || !overlaps(area, fire.body)) continue
+      if (fire.deflectable) this.deflect(fire, direction)
+      else if (this.player.strike(fire)) this.repel(fire)
+    }
   }
 
   private start(): void {
@@ -242,6 +251,12 @@ export class BossFight {
   private deflect(fire: GhostFire, direction: number): void {
     showHitSparks(this.scene, fire.x, fire.y, "block")
     fire.deflect(direction)
+  }
+
+  /** Меч или сюрикен отскочил от огня на окружности щита */
+  private repel(fire: GhostFire): void {
+    showHitSparks(this.scene, fire.x, fire.y, "block")
+    this.shield.flash()
   }
 
   private sendWave(x: number, direction: number): void {

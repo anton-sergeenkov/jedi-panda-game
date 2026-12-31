@@ -16,14 +16,15 @@ const CHEST = 16
 
 /**
  * Щит сёгуна: вокруг него кружат призрачные огни, и пока горит хоть один, он неуязвим. Огни по
- * одному срываются и летят в героя. Отбитый или сбитый с орбиты огонь приближает конец щита
+ * одному срываются и летят в героя: отбить их можно только в полёте. Щит гаснет, когда улетел
+ * последний
  */
 export class GhostShield {
   private readonly boss: Shogun
   private readonly takeFire: (x: number, y: number) => GhostFire | null
   private readonly dome: Phaser.GameObjects.Sprite
   private raised = false
-  /** Огни по местам на орбите; улетевший или сбитый — уже не на ней */
+  /** Огни по местам на орбите; улетевший или врезавшийся в героя — уже не на ней */
   private fires: GhostFire[] = []
   /** Сколько огней ещё не загорелось */
   private unlit = 0
@@ -128,7 +129,7 @@ export class GhostShield {
 
   private release(player: Player): void {
     const fire = this.charged
-    // Пока он вспыхивал, его могли сбить
+    // Пока он вспыхивал, герой мог в него врезаться
     if (fire?.orbiting && this.wait > 0) return
     if (fire?.orbiting)
       fire.aim(player.x, player.body.bottom - CHEST, tuning.shieldFireSpeed)
