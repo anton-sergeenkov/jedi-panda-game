@@ -1,6 +1,6 @@
-// Призрачный огонь сёгуна: летящие огни и огни щита, волна по земле, стена, которая запирает
-// арену, метка перед ударом с неба и сам щит. Огонь складывается из языков-капель: где они
-// сходятся, они сливаются
+// Призрачный огонь сёгуна: шары, которые он бросает и которые кружат в щите, волна по земле,
+// метка перед ударом с неба и сам щит. Огонь складывается из языков-капель: где они сходятся,
+// они сливаются
 import { Img, asepriteJson, frameLayers, hash } from "./lib.mjs"
 import { GHOST } from "./palette.mjs"
 
@@ -10,23 +10,28 @@ const GROUND = -1
 
 /** Цвета языка от сердцевины к краю: до какой доли радиуса каждый */
 const HOT = [
-  [0.4, GHOST.core],
-  [0.65, GHOST.light],
-  [0.88, GHOST.base],
+  [0.24, GHOST.core],
+  [0.46, GHOST.light],
+  [0.82, GHOST.base],
   [1, GHOST.dark],
 ]
-/** Остывает: без белой сердцевины */
+/** Остывает: без раскалённой сердцевины */
 const COOL = [
-  [0.45, GHOST.light],
-  [0.75, GHOST.base],
+  [0.34, GHOST.light],
+  [0.72, GHOST.base],
   [1, GHOST.dark],
 ]
+/** Цвет на расстоянии d от сердцевины, доля радиуса */
+const toneAt = (tones, d) => tones.find(([edge]) => d <= edge)[1]
+
+/** Насколько быстро хвост гнётся с ростом flicker */
+const SWAY = 1.7
 
 /**
  * Языки огня: { at: [x, y], size — радиус, tail — куда тянется хвост, градусы: 90 — вверх,
  * 180 — назад, long — длина хвоста в радиусах, flicker — фаза, на которой хвост гнётся }
  */
-export function flames(layer, tongues, tones = HOT) {
+function flames(layer, tongues, tones = HOT) {
   const best = new Map()
   for (const {
     at: [x0, y0],
@@ -46,7 +51,7 @@ export function flames(layer, tongues, tones = HOT) {
         const v = dx * along[1] - dy * along[0]
         const up = Math.max(0, u) / (size * long)
         if (up >= 1) continue
-        const lean = Math.sin(flicker * 1.7 + up * 3) * up * size * 0.5
+        const lean = Math.sin(flicker * SWAY + up * 3) * up * size * 0.5
         const d =
           Math.hypot((v - lean) / (1 - up * 0.75), u > 0 ? u / long : u) / size
         const key = `${x},${y}`
@@ -54,8 +59,7 @@ export function flames(layer, tongues, tones = HOT) {
       }
     }
   }
-  for (const { x, y, d } of best.values())
-    layer.set(x, y, tones.find(([edge]) => d <= edge)[1])
+  for (const { x, y, d } of best.values()) layer.set(x, y, toneAt(tones, d))
   return layer
 }
 
@@ -84,62 +88,188 @@ const loop = (tag, count, ms, draw) =>
     draw: (layer) => draw(layer, i, i / count),
   }))
 
-/** Искры, которые разлетаются от точки: r — расстояние, sizes — радиус от первой к последней */
-function sparks(layer, r, size, seed, tones) {
-  const count = 7
-  flames(
-    layer,
-    Array.from({ length: count }, (_, i) => {
-      const angle = (i / count) * 360 + 40 * hash(i, 1, seed)
-      const a = (angle * Math.PI) / 180
-      const far = r * (0.75 + 0.5 * hash(i, 2, seed))
-      return {
-        at: [Math.cos(a) * far, -Math.sin(a) * far],
-        size: size * (0.7 + 0.6 * hash(i, 3, seed)),
-        tail: angle + 180,
-        long: 1.8,
-        flicker: i,
-      }
-    }),
-    tones,
-  )
+/**
+ * Гладкий шум 0…1 с пятнами в одну клетку. По u узор может повторяться через period клеток:
+ * сдвинутый на period, он совпадает сам с собой, и движение замыкается в цикл
+ */
+export function smoothNoise(u, v, seed, period = 0) {
+  const [i, j] = [Math.floor(u), Math.floor(v)]
+  const ease = (t) => t * t * (3 - 2 * t)
+  const [a, b] = [ease(u - i), ease(v - j)]
+  const column = (k) => (period ? ((k % period) + period) % period : k)
+  const row = (k) => {
+    const [from, to] = [i, i + 1].map((n) => hash(column(n), k, seed))
+    return from + (to - from) * a
+  }
+  return row(j) + (row(j + 1) - row(j)) * b
+}
+
+// ---------- огненный шар ----------
+
+/** Радиус шара, px */
+const RADIUS = 6.4
+/** Цвета шара, как у языка: от сердцевины к краю */
+const BALL = [
+  [0.4, GHOST.core],
+  [0.6, GHOST.light],
+  [0.88, GHOST.base],
+  [Infinity, GHOST.dark],
+]
+/** Раскалился: вот-вот сорвётся или разорвётся */
+const WHITE_HOT = [
+  [0.58, GHOST.core],
+  [0.76, GHOST.light],
+  [0.94, GHOST.base],
+  [Infinity, GHOST.dark],
+]
+/** Догорает */
+const DYING = [
+  [0.5, GHOST.base],
+  [1, GHOST.dark],
+]
+/**
+ * Языки, которые сдувает с шара: turn — на сколько градусов в сторону от потока, size — радиус,
+ * long — длина в радиусах, phase — когда вытягивается. Их пять, и расходятся они веером: шар
+ * с одним хвостом похож на головастика
+ */
+const LICKS = [
+  { turn: 80, size: 3.1, long: 2.1, phase: 0 },
+  { turn: 44, size: 3.5, long: 2.5, phase: 0.62 },
+  { turn: 10, size: 3.5, long: 2.7, phase: 0.25 },
+  { turn: -26, size: 3.5, long: 2.5, phase: 0.8 },
+  { turn: -66, size: 3.1, long: 2.1, phase: 0.4 },
+]
+
+/** Направление flow — градусы: 90 — вверх, 180 — назад */
+const heading = (flow) => {
+  const a = (flow * Math.PI) / 180
+  return [Math.cos(a), -Math.sin(a)]
 }
 
 /**
- * Призрачный огонь, кадр 40×40, центр огня — в центре кадра. wisp — парит вокруг сёгуна,
- * charge — вот-вот сорвётся, fly — летит вправо, burst — рассыпался
+ * Огненный шар: ровный круг, внутри бурлит жар, позади языки пламени. flow — куда их сдувает,
+ * t — момент цикла, 0…1
+ */
+export function fireball(
+  layer,
+  t,
+  { at = [0, 0], radius = RADIUS, flow = 90, tones = BALL } = {},
+) {
+  // С дробной серединой круг выходит неровным
+  const [x0, y0] = at.map(Math.round)
+  const tongues = LICKS.map(({ turn, size, long, phase }) => {
+    const [dx, dy] = heading(flow + turn)
+    const beat = (t + phase) * CYCLE
+    return {
+      at: [x0 + dx * radius * 0.6, y0 + dy * radius * 0.6],
+      size: (size * radius) / RADIUS,
+      tail: flow + turn * 0.45,
+      long: long * (0.8 + 0.25 * Math.sin(beat)),
+      flicker: beat / SWAY,
+    }
+  })
+  flames(layer, tongues, COOL)
+  const reach = Math.ceil(radius)
+  for (let y = -reach; y <= reach; y++) {
+    for (let x = -reach; x <= reach; x++) {
+      const d = Math.hypot(x, y) / radius
+      if (d > 1) continue
+      // Границы цветов волнистые, и волны бегут по кругу
+      const turn = Math.atan2(y, x) / CYCLE + 0.5 + t
+      const boil = 0.3 * (smoothNoise(turn * 5, 2, 7, 5) - 0.5)
+      layer.set(x0 + x, y0 + y, toneAt(tones, d - boil))
+    }
+  }
+  return layer
+}
+
+/** Искры отрываются от пламени, отстают от шара и гаснут */
+function embers(layer, t, flow) {
+  const COUNT = 5
+  const [dx, dy] = heading(flow)
+  for (let n = 0; n < COUNT; n++) {
+    const s = (t + n / COUNT) % 1
+    const u = 10 + 10 * s
+    const v = (11 + 4 * s) * (hash(n, 4, 4) - 0.5)
+    const x = Math.round(u * dx + v * dy)
+    const y = Math.round(u * dy - v * dx)
+    if (s < 0.45) layer.set(x - 1, y, GHOST.dark).set(x, y + 1, GHOST.base)
+    layer.set(x, y, s < 0.55 ? GHOST.light : GHOST.base)
+  }
+  return layer
+}
+
+/**
+ * Клубы огня вокруг центра, остриём наружу: far — на сколько px отлетели, size — радиус. Летят
+ * неровно: ровное кольцо похоже на бублик
+ */
+const puffs = (far, size) =>
+  Array.from({ length: 8 }, (_, i) => {
+    const tail = i * 45 + 36 * hash(i, 1, 5)
+    const [dx, dy] = heading(tail)
+    const run = far * (0.72 + 0.5 * hash(i, 2, 5))
+    return {
+      at: [dx * run, dy * run],
+      size: size * (0.7 + 0.6 * hash(i, 3, 5)),
+      tail,
+      long: 1.5,
+      flicker: i,
+    }
+  })
+/** Искры летят дальше клубов и падают */
+function sparks(layer, far) {
+  for (let i = 0; i < 8; i++) {
+    const [dx, dy] = heading(i * 45 + 22 + 36 * hash(i, 4, 5))
+    const run = far * (0.75 + 0.45 * hash(i, 5, 5))
+    const drop = run * run * 0.015
+    layer.set(dx * run, dy * run + drop, i % 2 ? GHOST.light : GHOST.base)
+  }
+  return layer
+}
+
+/**
+ * Огненный шар, кадр 48×48, центр шара — в центре кадра. kindle — разгорается из искры, wisp —
+ * парит вокруг сёгуна, charge — раскалился и вот-вот сорвётся, cast — сорвался с ладони, и пламя
+ * сдувает назад, fly — летит вправо, dive — вправо и вниз, rise — вправо и вверх, burst —
+ * разлетелся
  */
 function buildFire() {
-  const SIZE = 40
-  const [ox, oy] = [SIZE / 2, SIZE / 2]
-  return sheet("ghost-fire", { width: SIZE, height: SIZE, ox, oy, floor: oy }, [
-    ...loop("wisp", 4, 90, (layer, i) =>
-      flames(layer, [{ at: [0, 3], size: 5, flicker: i * 0.9, long: 2.3 }]),
-    ),
-    ...loop("charge", 4, 60, (layer, i) =>
-      flames(layer, [
-        { at: [0, 2], size: 6.6 + (i % 2), flicker: i * 0.9 },
-        { at: [-5 + (i % 2), 2], size: 2.6, flicker: i + 2, long: 3 },
-        { at: [5 - (i % 2), 2], size: 2.6, flicker: i + 4, long: 3 },
-      ]),
-    ),
-    ...loop("fly", 4, 60, (layer, i) =>
-      flames(layer, [
-        { at: [3, 0], size: 5.6, tail: 180, flicker: i * 0.9, long: 2.8 },
-        {
-          at: [-5, i % 2 ? -3 : 3],
-          size: 2.4,
-          tail: 180,
-          flicker: i + 2,
-          long: 3.4,
-        },
-      ]),
-    ),
-    { tag: "burst", ms: 40, draw: (l) => sparks(l, 3, 5, 3) },
-    { tag: "burst", ms: 50, draw: (l) => sparks(l, 8, 3.6, 3) },
-    { tag: "burst", ms: 60, draw: (l) => sparks(l, 12, 2.4, 3, COOL) },
-    { tag: "burst", ms: 70, draw: (l) => sparks(l, 14.5, 1.3, 3, COOL) },
-  ])
+  const SIZE = 48
+  const flight = (tag, flow) =>
+    loop(tag, 8, 50, (layer, _, t) =>
+      fireball(embers(layer, t, flow), t, { flow }),
+    )
+  const middle = { at: [0, 0], size: 8.4, long: 1 }
+  return sheet(
+    "ghost-fire",
+    { width: SIZE, height: SIZE, ox: SIZE / 2, oy: SIZE / 2, floor: SIZE / 2 },
+    [
+      ...[2.6, 4.2, 5.4].map((radius, i) => ({
+        tag: "kindle",
+        ms: 50,
+        draw: (l) => fireball(l, i / 8, { radius, tones: WHITE_HOT }),
+      })),
+      ...loop("wisp", 8, 70, (layer, _, t) => fireball(layer, t)),
+      ...loop("charge", 4, 50, (layer, i, t) =>
+        fireball(layer, t, { radius: 7.4 + (i % 2) * 0.9, tones: WHITE_HOT }),
+      ),
+      ...[110, 134, 154].map((flow, i) => ({
+        tag: "cast",
+        ms: 50,
+        draw: (l) => fireball(l, i / 8, { flow }),
+      })),
+      ...flight("fly", 168),
+      ...flight("dive", 132),
+      ...flight("rise", 206),
+      ...[
+        (l) => flames(l, [middle, ...puffs(6, 4.6)], WHITE_HOT),
+        (l) => flames(sparks(l, 14), puffs(9.5, 4.8)),
+        (l) => flames(sparks(l, 16), puffs(12.5, 3.6), COOL),
+        (l) => flames(sparks(l, 17.5), puffs(15, 2.4), DYING),
+        (l) => sparks(l, 18.5),
+      ].map((draw, i) => ({ tag: "burst", ms: 40 + 10 * i, draw })),
+    ],
+  )
 }
 
 /** Волна огня бежит по земле вправо. Кадр 40×32, низ кадра — земля */
@@ -162,61 +292,6 @@ function buildWave() {
     { tag: "fade", ms: 50, draw: (l) => flames(l, crest(1, 0.75)) },
     { tag: "fade", ms: 60, draw: (l) => flames(l, crest(2, 0.5), COOL) },
     { tag: "fade", ms: 70, draw: (l) => flames(l, crest(3, 0.28), COOL) },
-  ])
-}
-
-/** Стена огня запирает арену. Кадр 40×208, низ — земля. rise — вырастает, burn — горит */
-function buildWall() {
-  const HEIGHT = 184
-  /** Через столько px языки повторяются: за цикл каждый поднимается на это расстояние */
-  const PERIOD = 46
-  /** Где вдоль стены поднимается ряд языков и насколько он отстаёт от соседних, доля цикла */
-  const ROWS = [
-    [-8, 0.1],
-    [0, 0.55],
-    [8, 0.3],
-    [-4, 0.8],
-    [4, 0],
-    [-1, 0.2],
-    [2, 0.7],
-  ]
-  const tongues = (t, share) =>
-    ROWS.flatMap(([x, shift], c) =>
-      Array.from({ length: HEIGHT / PERIOD + 1 }, (_, n) => {
-        const up = (n + ((t + shift) % 1)) * PERIOD
-        const s = up / (HEIGHT * share)
-        return {
-          at: [x * (1 - 0.35 * s) + 1.6 * Math.sin(up / 17 + c), -up],
-          size: 7.6 - 3.2 * s,
-          long: 2.8 + s,
-          flicker: up / 9 + c,
-          s,
-        }
-      }).filter(({ s }) => s < 1),
-    )
-  // верх стены остывает
-  const wall = (layer, t, share) => {
-    // у земли пламя сплошное
-    const foot = [-9, -3, 3, 9].map((x, n) => ({
-      at: [x, -4],
-      size: 5.5 + ((Math.round(t * 6) + n) % 2),
-      flicker: t * CYCLE + n * 2,
-      s: 0,
-    }))
-    const all = [...foot, ...tongues(t, share)]
-    flames(layer, all, COOL)
-    flames(
-      layer,
-      all.filter(({ s }) => s < 0.62),
-    )
-  }
-  return sheet("ghost-wall", { width: 40, height: 208, ox: 20, oy: 208 }, [
-    ...[0.15, 0.4, 0.7, 0.9].map((share, i) => ({
-      tag: "rise",
-      ms: 60,
-      draw: (layer) => wall(layer, i / 6, share),
-    })),
-    ...loop("burn", 6, 80, (layer, _, t) => wall(layer, t, 1)),
   ])
 }
 
@@ -282,10 +357,11 @@ function buildShield() {
           continue
         const rim = d > 0.972
         const level = arc * 0.8 + glow - (rim ? 0 : (1 - d) * 4.5)
-        if (level > 0.62) layer.set(x, y, rim ? GHOST.core : "#9beaff90")
-        else if (level > 0.3) layer.set(x, y, rim ? GHOST.light : "#4aa8ec70")
+        if (level > 0.62) layer.set(x, y, rim ? GHOST.core : GHOST.light + "90")
+        else if (level > 0.3)
+          layer.set(x, y, rim ? GHOST.light : GHOST.base + "70")
         else if (level > 0 || rim)
-          layer.set(x, y, rim ? "#4aa8ecc0" : "#4aa8ec38")
+          layer.set(x, y, rim ? GHOST.base + "c0" : GHOST.base + "38")
       }
     }
   }
@@ -317,7 +393,6 @@ function buildShield() {
 export const buildGhost = () => ({
   "ghost-fire": buildFire(),
   "ghost-wave": buildWave(),
-  "ghost-wall": buildWall(),
   "ghost-mark": buildMark(),
   "ghost-shield": buildShield(),
 })

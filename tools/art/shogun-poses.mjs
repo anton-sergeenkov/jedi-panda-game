@@ -15,11 +15,11 @@
  *                      burn — огонь на клинке, behind — меч за корпусом
  *   near, far          рука: angles — углы плеча и предплечья от вертикали вниз, + вперёд, если
  *                      она без меча; elbow — куда выгнут локоть; hand — форма кисти из FISTS;
- *                      fire — огонь в ладони, радиус
+ *                      fire — огненный шар в ладони, радиус
  *   lift               насколько подняты наплечники: { near, far }
  *   nearFoot, farFoot  щиколотка [x, y] и положение стопы из FEET
  *   trail              след клинка, см. bladeTrail в figure.mjs
- *   souls              языки огня поверх фигуры: [[x, y, радиус], …]
+ *   souls              огненные шары поверх фигуры: [[x, y, радиус], …]
  *   dissolve           доля фигуры, сгоревшей в призрачном огне, 0…1
  *   heap               пустые доспехи падают: насколько они осели, px
  */
@@ -405,7 +405,7 @@ const conjuring = (fields) =>
     lift: { far: 2 },
     ...fields,
   })
-const highWindup = [3, 5, 6, 7].map((fire, i) =>
+const highWindup = [2.6, 4.2, 5.4, 6.4].map((fire, i) =>
   conjuring({
     tag: "highWindup",
     ms: 100,
@@ -441,7 +441,7 @@ const crouching = (fields) =>
     sword: { grip: [-6, -26], angle: 158, near: -3 },
     ...fields,
   })
-const lowWindup = [3, 5, 6, 7].map((fire, i) =>
+const lowWindup = [2.6, 4.2, 5.4, 6.4].map((fire, i) =>
   crouching({
     tag: "lowWindup",
     ms: 100,

@@ -131,6 +131,11 @@ const WALLS = [
  * сверху на столбах лежит кладка, под решёткой — тот же проход
  */
 const GATES = [[372, 377, 6, 19, 374, 375]]
+/**
+ * Ворота на входе на арену, такие же, но решётки на карте нет: она падает за спиной у героя,
+ * когда начинается бой (tools/art/gate.mjs, src/game/systems/BossFight.ts)
+ */
+const ARENA_GATE = [432, 437, 6, 19, 434, 435]
 /** Высота кладки над проёмом ворот, тайлы */
 const LINTEL = 4
 /** Указатели «присядь»: колонка. Стоят перед первыми низкими проходами */
@@ -149,8 +154,8 @@ const CHECKPOINTS = [137, 302, 369]
 
 /**
  * Босс: левый край колонки, середина последних тории, — там он ждёт героя. Арена: [первая
- * колонка, последняя колонка]. Она ровно в экран шириной и начинается в середине тории перед ней:
- * там за спиной у героя встаёт стена огня. Пол ровный и без ям: босс ходит по всей арене
+ * колонка, последняя колонка]. Она ровно в экран шириной и начинается с решётки ARENA_GATE. Пол
+ * ровный и без ям: босс ходит по всей арене
  */
 const BOSS = 466
 const BOSS_ARENA = [434, 473]
@@ -444,7 +449,8 @@ export function buildLevel01() {
     pillar(425, 3)
     single(427, TILES.bones[1])
     stack(431, TILES.jizo)
-    torii(432)
+    // ворота арены: здесь ничего больше не поставить
+    for (let c = ARENA_GATE[0]; c <= ARENA_GATE[1]; c++) occupy(c, 18)
     stack(438, TILES.jizo)
     bamboo(439, 8)
   }
@@ -510,17 +516,20 @@ export function buildLevel01() {
     fill(c1 - 1, c1, top, top, null)
     fill(c1, c1, top, top + 1, null)
   }
-  for (const [c0, c1, top, floor, g0, g1] of GATES) {
+  const gates = [...GATES, ARENA_GATE]
+  for (const gate of gates) {
+    const [c0, c1, top, floor, g0, g1] = gate
     fill(c0, c1, top, top + LINTEL - 1, "stone")
     for (let r = top + LINTEL; r < floor; r++)
       for (let c = c0; c <= c1; c++) {
         clear(c, r)
-        if (c < g0 || c > g1 || r >= floor - PASSAGE) continue
+        if (gate === ARENA_GATE || c < g0 || c > g1 || r >= floor - PASSAGE)
+          continue
         const lowest = r === floor - PASSAGE - 1
         put(ground, c, r, lowest ? TILES.gate.bottom : TILES.gate.middle)
       }
   }
-  for (const [c0, c1, top, floor] of [...WALLS, ...GATES])
+  for (const [c0, c1, top, floor] of [...WALLS, ...gates])
     tileGround(c0, c1, top, floor - 1)
   const beam = (c0, c1, r) => {
     const { left, middle, right } = TILES.beam
@@ -538,7 +547,7 @@ export function buildLevel01() {
     TILES.prop.left.forEach((id, i) => put(back, c0, floor - PASSAGE + i, id))
     TILES.prop.right.forEach((id, i) => put(back, c1, floor - PASSAGE + i, id))
   }
-  for (const [c0, c1, top, floor, g0, g1] of GATES) {
+  for (const [c0, c1, top, floor, g0, g1] of gates) {
     beam(c0, c1, top + LINTEL - 1)
     for (const c of [g0 - 1, g1 + 1])
       for (let r = top + LINTEL; r < floor; r++)
@@ -567,7 +576,7 @@ export function buildLevel01() {
     ...point(id, name, type, c0 * TILE, 0),
     point: undefined,
     width: (c1 - c0 + 1) * TILE,
-    height: surface(c0) * TILE,
+    height: surface(BOSS) * TILE,
   })
   const middle = (column) => column * TILE + TILE / 2
   const crates = CRATES.flatMap(([c, row, count]) =>

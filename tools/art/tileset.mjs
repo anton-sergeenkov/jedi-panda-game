@@ -822,7 +822,7 @@ function fenceTile(left, right) {
 // ---------- двор храма ----------
 
 /** Решётка ворот: брусья, окованные железом, между ними просветы. Внизу — острые концы */
-function gateTile(bottom) {
+export function gateTile(bottom) {
   const t = new Img(TILE, TILE)
   const bar = (y) => {
     for (let x = 0; x < TILE; x++)
@@ -955,13 +955,13 @@ const BRAZIER_FLAMES = [
     ".......d........",
     "......bd........",
     "......bb...d....",
-    ".....bhb..d.....",
-    "....dbhhb.b.....",
-    "....bhhhbbd.....",
-    "...dbhcchbb.....",
-    "...bhhcchhbd....",
-    "...bhccccHbb....",
-    "...dbhccchbd....",
+    ".....bbb..d.....",
+    "....dbbbb.b.....",
+    "....bbhbbbd.....",
+    "...dbbhhbbb.....",
+    "...bbhhhhbbd....",
+    "...bbhcchbbb....",
+    "...dbbhhhbbd....",
     "....dbbbbbd.....",
   ],
   [
@@ -969,13 +969,13 @@ const BRAZIER_FLAMES = [
     "........d.......",
     ".......bd.......",
     "....d..bb.......",
-    ".....d.bhb......",
-    ".....bbhhb......",
-    "....dbhhhbd.....",
-    "....bhhcchb.....",
-    "...dbhhcchbb....",
-    "...bbhccccbb....",
-    "...dbhccchbd....",
+    ".....d.bbb......",
+    ".....bbbbb......",
+    "....dbbhbbd.....",
+    "....bbhhhbb.....",
+    "...dbbhhhbbb....",
+    "...bbbhcchbb....",
+    "...dbbhhhbbd....",
     "....dbbbbbd.....",
   ],
   [
@@ -983,13 +983,13 @@ const BRAZIER_FLAMES = [
     ".........d......",
     "......d..b......",
     ".......b.bb.....",
-    "......bb.hb.....",
-    ".....dbhhhb.....",
-    ".....bhhhhbd....",
-    "....dbhcchbb....",
-    "....bhhcchhb....",
-    "...bbhccccbb....",
-    "...dbhccchbd....",
+    "......bb.bb.....",
+    ".....dbbbbb.....",
+    ".....bbhhbbd....",
+    "....dbbhhbbb....",
+    "....bbhhhhbb....",
+    "...bbbhcchbb....",
+    "...dbbhhhbbd....",
     "....dbbbbbd.....",
   ],
   [
@@ -997,13 +997,13 @@ const BRAZIER_FLAMES = [
     ".....d..........",
     ".....bd.........",
     ".....bb..d......",
-    ".....bhb.b......",
-    "....dbhhbbd.....",
-    "....bhhhhb......",
-    "...dbhcchhb.....",
-    "...bhhcchhbd....",
-    "...bbccccbbb....",
-    "...dbhccchbd....",
+    ".....bbb.b......",
+    "....dbbbbbd.....",
+    "....bbhhbb......",
+    "...dbbhhhbb.....",
+    "...bbhhhhbbd....",
+    "...bbhcchbbb....",
+    "...dbbhhhbbd....",
     "....dbbbbbd.....",
   ],
 ]
@@ -1039,7 +1039,6 @@ function brazierSprite(frame) {
   stamp(t, BRAZIER_FLAMES[frame], 0, 4, {
     c: GHOST.core,
     h: GHOST.light,
-    H: GHOST.light,
     b: GHOST.base,
     d: GHOST.dark,
   })

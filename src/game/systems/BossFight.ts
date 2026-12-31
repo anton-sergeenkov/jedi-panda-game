@@ -14,9 +14,12 @@ import { overlaps, type Box } from "../logic/strikeArea"
 import { bossTuning as tuning } from "../tuning"
 import { GhostShield } from "./GhostShield"
 
-/** Стена огня: где стоит от левого края арены и где кончается, px */
-const WALL = { x: 16, right: 36 }
-/** Насколько герой должен войти на арену, чтобы за ним встала стена, px */
+/**
+ * Решётка ворот, через которые герой входит на арену: где её середина и докуда от неё не подойти —
+ * от левого края арены; на сколько её кадр ниже земли, px
+ */
+const GATE = { x: 16, right: 36, sink: 4 }
+/** Насколько герой должен войти на арену, чтобы решётка за ним упала, px */
 const ENTRANCE = 60
 
 /** Камера наезжает на арену за столько мс */
@@ -52,7 +55,7 @@ export interface BossFightLevel {
 }
 
 /**
- * Бой с боссом. Начинается, когда герой входит на арену: сзади встаёт стена огня, камера
+ * Бой с боссом. Начинается, когда герой входит на арену: сзади падает решётка, камера
  * останавливается, сёгун поднимается с колена. Держит всё, что сёгун пускает в ход: огни, волны,
  * щит и поднятых скелетов
  */
@@ -68,7 +71,8 @@ export class BossFight {
   private state: "waiting" | "fighting" | "over" = "waiting"
   /** Кого поднял сёгун: рассыплются вместе с ним */
   private readonly raised: Skeleton[] = []
-  private wall: Phaser.GameObjects.Sprite | null = null
+  /** До боя поднята, а упав, загорается */
+  private readonly gate: Phaser.GameObjects.Sprite
   /** Сколько мс сёгун уже встаёт */
   private wakingMs = 0
 
@@ -79,7 +83,12 @@ export class BossFight {
     this.fires = scene.physics.add.group({ classType: GhostFire, ...pool })
     this.waves = scene.physics.add.group({ classType: FireWave, ...pool })
 
-    const { lair, enemies } = level
+    const { arena, lair, enemies } = level
+    this.gate = scene.add
+      .sprite(arena.left + GATE.x, lair.y + GATE.sink, ASSETS.gate)
+      .setOrigin(0.5, 1)
+    this.gate.anims.createFromAseprite(ASSETS.gate)
+
     this.boss = new Shogun(scene, lair.x, lair.y, {
       castFire: (x, y, direction, laneY) =>
         this.fire(x, y)?.cast(x, y, direction, tuning.fireSpeed, laneY),
@@ -147,7 +156,7 @@ export class BossFight {
     })
   }
 
-  /** Противник остался за стеной огня: героя он больше не видит */
+  /** Противник остался за решёткой: героя он больше не видит */
   shutsOut(enemy: Enemy): boolean {
     return this.state !== "waiting" && enemy.x < this.level.arena.left
   }
@@ -184,18 +193,20 @@ export class BossFight {
 
   private start(): void {
     this.state = "fighting"
-    const { scene, level } = this
-    const { left, right } = level.arena
+    const { scene } = this
+    const { left, right } = this.level.arena
 
-    // Стена огня за спиной у героя. Держит его не она, а край мира: он теперь проходит здесь
-    this.wall = scene.add
-      .sprite(left + WALL.x, level.lair.y, ASSETS.ghostWall)
-      .setOrigin(0.5, 1)
-      .setBelow(this.player)
-    this.wall.anims.createFromAseprite(ASSETS.ghostWall)
-    this.wall.play("rise").chain({ key: "burn", repeat: -1 })
+    // Решётка падает за спиной у героя и загорается. Держит его не она, а край мира: он теперь
+    // проходит здесь
+    this.gate
+      .play("fall")
+      .chain("ignite")
+      .chain({ key: "burn", repeat: -1 })
+      .once("animationcomplete-fall", () =>
+        scene.cameras.main.shake(120, 0.004),
+      )
     const { world } = scene.physics
-    const start = left + WALL.right
+    const start = left + GATE.right
     world.setBounds(start, 0, right - start, world.bounds.height)
 
     this.moveCamera()
@@ -294,7 +305,10 @@ export class BossFight {
     }
   }
 
-  /** Сёгун погиб: всё, что он зажёг, гаснет, а поднятые им скелеты рассыпаются */
+  /**
+   * Сёгун погиб: всё, что он зажёг, гаснет, а поднятые им скелеты рассыпаются. Решётка остаётся
+   * опущенной
+   */
   private finish(): void {
     this.state = "over"
     this.scene.registry.set(REGISTRY.bossHealth, 0)
@@ -302,10 +316,8 @@ export class BossFight {
     for (const fire of this.fires.getChildren() as GhostFire[]) fire.burst()
     for (const wave of this.waves.getChildren() as FireWave[]) wave.fade()
     for (const skeleton of this.raised) skeleton.perish()
-    const { wall } = this
-    wall?.chain()
-    wall?.anims.playReverse("rise")
-    wall?.once("animationcomplete", () => wall.destroy())
+    this.gate.chain()
+    this.gate.anims.playReverse("ignite")
     this.scene.time.delayedCall(DEATH_MS, this.level.onWin)
   }
 }

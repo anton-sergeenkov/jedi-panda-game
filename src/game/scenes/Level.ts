@@ -416,7 +416,7 @@ export class Level extends Phaser.Scene {
 
   /**
    * Меч или сюрикен попал в противника; fromX — откуда, x и y — куда. От неуязвимого удар
-   * отскакивает с холодными искрами
+   * отскакивает со стальными искрами
    */
   private wound(enemy: Enemy, fromX: number, x: number, y: number): void {
     const wounded = enemy.hurt(fromX)

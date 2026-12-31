@@ -2,7 +2,7 @@ import type Phaser from "phaser"
 import { ASSETS } from "../constants"
 import { Projectile } from "./Projectile"
 
-/** Хитбокс внутри кадра 40×40: сердцевина огня, а не языки */
+/** Хитбокс внутри кадра 48×48: середина шара, а не края и не пламя */
 const BODY = { width: 10, height: 8 }
 
 /** Как быстро летящий огонь выходит на свою высоту: доля отклонения в секунду, предел — px/с */
@@ -11,15 +11,18 @@ const LANE = { pull: 9, maxSpeed: 140 }
 /** Отбитый летит назад во столько раз быстрее */
 const DEFLECTED_SPEED = 1.6
 
+/** Если лететь круче, пламя сдувает наискось: синус угла к горизонту */
+const STEEP = 0.35
+
 /**
  * wisp — парит вокруг сёгуна, charge — вот-вот сорвётся с места, fly — летит в героя,
- * back — отбит и ранит уже сёгуна, burst — рассыпался
+ * back — отбит и ранит уже сёгуна, burst — разорвался
  */
 type FireMode = "wisp" | "charge" | "fly" | "back" | "burst"
 
 /**
- * Призрачный огонь сёгуна. Летит в героя на своей высоте или прямо в него, а пока горит щит —
- * кружит вокруг сёгуна. Меч отбивает его обратно
+ * Призрачный огонь сёгуна — огненный шар. Летит в героя на своей высоте или прямо в него, а пока
+ * горит щит — кружит вокруг сёгуна. Меч отбивает его обратно
  */
 export class GhostFire extends Projectile {
   private mode: FireMode = "burst"
@@ -32,7 +35,7 @@ export class GhostFire extends Projectile {
     this.anims.createFromAseprite(ASSETS.ghostFire)
   }
 
-  /** Ранит героя: не отбит и не рассыпался */
+  /** Ранит героя: не отбит и не разорвался */
   get harmful(): boolean {
     return this.active && this.mode !== "back" && this.mode !== "burst"
   }
@@ -61,41 +64,44 @@ export class GhostFire extends Projectile {
   ): void {
     this.launch(x, y, direction, 0, speed)
     this.lane = lane
+    // На ладони пламя горело вверх, теперь его сдувает назад
+    this.enter("fly", "fly", "cast")
   }
 
   /** Загореться вокруг сёгуна. Где именно — каждый кадр решает щит */
   kindle(x: number, y: number): void {
-    this.setRotation(0)
     this.fire(x, y, 1, 0, Infinity)
-    this.enter("wisp")
+    this.enter("wisp", "wisp", "kindle")
   }
 
-  /** Вспыхнуть перед тем, как сорваться с места */
+  /** Раскалиться перед тем, как сорваться с места */
   charge(): void {
-    this.enter("charge")
+    this.enter("charge", "charge")
   }
 
   /** Сорваться и полететь прямо в точку x, y */
   aim(x: number, y: number, speed: number): void {
     const [dx, dy] = [x - this.x, y - this.y]
     const distance = Math.hypot(dx, dy) || 1
-    this.launch(this.x, this.y, dx / distance, dy / distance, speed)
+    const climb = dy / distance
+    this.launch(this.x, this.y, dx / distance, climb, speed)
+    this.enter("fly", climb > STEEP ? "dive" : climb < -STEEP ? "rise" : "fly")
   }
 
   /** Отбит: летит в сторону direction (1 — вправо, −1 — влево) и ранит уже сёгуна */
   deflect(direction: number): void {
     const speed = Math.max(this.speed, 150) * DEFLECTED_SPEED
     this.launch(this.x, this.y, direction, 0, speed)
-    this.enter("back")
+    this.enter("back", "fly")
   }
 
-  /** Рассыпаться искрами */
+  /** Разорваться */
   burst(): void {
     if (!this.active || this.mode === "burst") return
     this.body.stop()
-    this.setRotation(0)
-    this.enter("burst")
-    this.once("animationcomplete", () => this.recycle())
+    this.mode = "burst"
+    this.chain()
+    this.play("burst").once("animationcomplete", () => this.recycle())
   }
 
   update(): void {
@@ -113,25 +119,20 @@ export class GhostFire extends Projectile {
     dirY: number,
     speed: number,
   ): void {
-    // Угол вернуть до включения тела: по нему считается место хитбокса
-    this.setRotation(0)
     this.fire(x, y, dirX, speed, Infinity)
+    this.setVelocityY(dirY * speed)
     this.speed = speed
     this.lane = null
-    this.setVelocityY(dirY * speed)
-    // Нарисован летящим вправо: отражён, если летит влево, и наклонён по полёту
-    this.setRotation(Math.atan2(dirY * Math.sign(dirX || 1), Math.abs(dirX)))
-    this.enter("fly")
   }
 
-  private enter(mode: FireMode): void {
-    this.off("animationcomplete")
+  /** Сменить состояние: loop — анимация по кругу, before — что проиграть перед ней */
+  private enter(mode: FireMode, loop: string, before?: string): void {
     this.mode = mode
     this.body.setSize(BODY.width, BODY.height)
-    this.play(
-      mode === "burst"
-        ? "burst"
-        : { key: mode === "back" ? "fly" : mode, repeat: -1 },
-    )
+    // Если прошлую анимацию прервали, Phaser всё равно помнит её продолжение и обработчик конца
+    this.chain()
+    this.off("animationcomplete")
+    if (before) this.play(before).chain({ key: loop, repeat: -1 })
+    else this.play({ key: loop, repeat: -1 })
   }
 }

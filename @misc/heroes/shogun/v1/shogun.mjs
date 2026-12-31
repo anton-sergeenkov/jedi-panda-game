@@ -17,7 +17,7 @@ import {
   mix,
   toneLevel,
 } from "./figure.mjs"
-import { flames } from "./ghost.mjs"
+import { fireball, smoothNoise } from "./ghost.mjs"
 import { Img, asepriteJson, frameLayers, hash } from "./lib.mjs"
 import { GHOST, GOLD, STEEL } from "./palette.mjs"
 import { DROPPED, POSES } from "./shogun-poses.mjs"
@@ -606,16 +606,19 @@ function drawOdachi(
   return { handle, blade, flames, tip: at(start + length, bend(1)), at }
 }
 
-/** След клинка: холодная сталь с призрачным отблеском */
+/** След клинка: сталь с отблеском призрачного огня */
 const TRAIL = [
-  { from: 0.6, colors: [GHOST.core, GHOST.light, "#4aa8ecb0"] },
-  { from: 0.28, colors: [GHOST.light, "#4aa8ec90", "#4aa8ec60"] },
-  { from: 0, colors: ["#4aa8ec90", "#4aa8ec50", "#4aa8ec30"] },
+  { from: 0.6, colors: [GHOST.core, GHOST.light, GHOST.base + "b0"] },
+  { from: 0.28, colors: [GHOST.light, GHOST.base + "90", GHOST.base + "60"] },
+  { from: 0, colors: ["90", "50", "30"].map((alpha) => GHOST.base + alpha) },
 ]
 
-/** Язык призрачного огня в точке: size — радиус, px */
-const tongue = (at, size, flicker) =>
-  flames(new Layer({ edge: null }), [{ at, size, flicker }])
+/** Огненный шар в точке, radius — px */
+const ballPart = (at, radius, flicker) =>
+  fireball(new Layer({ edge: null }), flicker / 8, { at, radius })
+/** Он же над ладонью: дорастает до того, который сейчас полетит */
+const palmFire = (hand, radius, flicker) =>
+  ballPart(add(hand, [1, -2 - 0.8 * radius]), radius, flicker)
 
 // ---------- сборка ----------
 
@@ -657,18 +660,14 @@ function drawHeap({ heap, flicker, souls }) {
   return composite([...layers, ...soulParts(souls, flicker)])
 }
 const soulParts = (souls = [], flicker = 0) =>
-  souls.map(([x, y, size], i) => tongue([x, y], size, flicker + i * 2))
+  souls.map(([x, y, radius], i) => ballPart([x, y], radius, flicker + i * 2))
 
-/** Гладкий шум 0…1 с пятнами в size px */
-function blot(x, y, size, seed) {
-  const [u, v] = [x / size, y / size]
-  const [i, j] = [Math.floor(u), Math.floor(v)]
-  const ease = (t) => t * t * (3 - 2 * t)
-  const [a, b] = [ease(u - i), ease(v - j)]
-  const row = (k) =>
-    hash(i, k, seed) + (hash(i + 1, k, seed) - hash(i, k, seed)) * a
-  return row(j) + (row(j + 1) - row(j)) * b
-}
+/** Горящая граница: на сколько выше неё каждый цвет, доля роста */
+const BURN = [
+  [0.025, GHOST.core],
+  [0.075, GHOST.light],
+  [0.16, GHOST.base],
+]
 
 /**
  * Фигура сгорает снизу вверх: у границы — призрачный огонь, искры уносит вверх. share — доля,
@@ -680,15 +679,10 @@ function burnAway(frame, share, flicker) {
   for (const [key, color] of frame) {
     const [x, y] = [key % FW, Math.floor(key / FW)]
     // 0 — у ног, 1 — у макушки, с рваной границей
-    const height = (OY - y) / 96 + (blot(x, y, 7, 5) - 0.5) * 0.5
-    if (height > edge + 0.16) out.set(key, color)
-    else if (height > edge)
-      out.set(
-        key,
-        [GHOST.core, GHOST.light, GHOST.base][
-          Math.min(2, Math.floor((height - edge) / 0.055))
-        ],
-      )
+    const height = (OY - y) / 96 + (smoothNoise(x / 7, y / 7, 5) - 0.5) * 0.5
+    const burning = BURN.find(([top]) => height - edge <= top)
+    if (!burning) out.set(key, color)
+    else if (height > edge) out.set(key, burning[1])
     else if (height > edge - 0.3 && hash(x, y, flicker + 20) > 0.9) {
       const spark = key - FW * Math.floor(4 + 8 * hash(y, x, flicker))
       if (spark > 0) out.set(spark, GHOST.base)
@@ -752,9 +746,7 @@ function drawFigure(p) {
     eyesPart(head, p.eyes, p.flicker),
     crescentPart(head),
     fistPart("far", far.hand, p.far?.hand),
-    ...(p.far?.fire
-      ? [tongue(add(far.hand, [1, -5]), p.far.fire, p.flicker)]
-      : []),
+    ...(p.far?.fire ? [palmFire(far.hand, p.far.fire, p.flicker)] : []),
     ...(p.sword.behind ? [] : blade),
     ...near.parts,
     fistPart("near", near.hand, p.near?.hand),

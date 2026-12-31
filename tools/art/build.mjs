@@ -13,6 +13,7 @@ import { buildCheckpoint } from "./checkpoint.mjs"
 import { buildCrate } from "./crate.mjs"
 import { buildHitSparks } from "./effects.mjs"
 import { buildFonts } from "./font.mjs"
+import { buildGate } from "./gate.mjs"
 import { buildGhost } from "./ghost.mjs"
 import { buildHero } from "./hero.mjs"
 import {
@@ -60,6 +61,7 @@ for (const [name, { img, json }] of Object.entries({
   skeleton: buildSkeleton(),
   shogun: buildShogun(),
   ...buildGhost(),
+  gate: buildGate(),
   hit: buildHitSparks(),
   shuriken: buildShuriken(),
   crate: buildCrate(),

@@ -3,7 +3,7 @@ import { ASSETS } from "../constants"
 
 /**
  * Искры там, где меч достал врага или отбил кинжал. Проигрываются один раз и исчезают.
- * block — холодные: удар отбил призрачный щит
+ * block — стальные: удар отбил призрачный щит
  */
 export function showHitSparks(
   scene: Phaser.Scene,
